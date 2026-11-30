@@ -1,0 +1,20 @@
+# Created by RomCrate. Edit freely — RomCrate never overwrites this file.
+collection: Wii
+shortname: wii
+extensions: ciso, gcz, iso, m3u, rvz, wad, wbfs
+# Launch line for Dolphin — tested on AYN Odin 2 Portal, Android 13 (2026-11-16).
+launch: am start
+  -n org.dolphinemu.dolphinemu/.ui.main.MainActivity
+  -a android.intent.action.VIEW
+  --es AutoStartFile "{file.path}"
+# Note: Dolphin from the Play Store or dolphin-emu.org. Dolphin MMJR and other forks use different package names.
+
+game: Mario Kart Wii
+file: Mario Kart Wii (USA).rvz
+
+game: mystery disc
+file: mystery disc.iso
+
+game: Wii Sports
+file: Wii Sports (USA) (Rev 1).wbfs
+
