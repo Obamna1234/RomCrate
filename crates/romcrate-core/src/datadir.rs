@@ -119,7 +119,7 @@ fn set_data_dir_in(file: &Path, new: Option<PathBuf>) -> anyhow::Result<Vec<Stri
     let (new_log, new_cache) = dirs_for(&target);
     // Mark the new downloads folder as RomCrate's only if RomCrate makes it:
     // an existing folder of that name could be your own Downloads.
-    let cache_is_new = !new_cache.exists() || cache_is_ours(&new_cache);
+    let cache_is_new = !new_cache.exists();
     if let Some(d) = &new {
         fs::create_dir_all(d).map_err(|e| anyhow::anyhow!("can't use {}: {e}", d.display()))?;
         // Writable?
@@ -334,35 +334,10 @@ pub fn clear_downloads() -> anyhow::Result<()> {
     clear_own(&dir)
 }
 
-/// Is this downloads folder RomCrate's? Its default one, one it marked, or one
-/// holding nothing but RomCrate's own folders (from before the mark existed).
+/// Is this downloads folder RomCrate's? Only its default one, or one it
+/// created and marked itself. Anything else might be yours.
 fn cache_is_ours(dir: &Path) -> bool {
-    if dir == default_cache_dir() || dir.join(MARKER).is_file() {
-        return true;
-    }
-    let Ok(rd) = fs::read_dir(dir) else {
-        return false;
-    };
-    rd.flatten().all(|e| {
-        let Some(n) = e.file_name().to_str().map(str::to_string) else {
-            return false;
-        };
-        if !OWN_DOWNLOAD_FOLDERS.contains(&n.as_str()) || !e.file_type().is_ok_and(|t| t.is_dir()) {
-            return false;
-        }
-        // The two names someone might also use: check they hold what RomCrate puts there.
-        let inside: Vec<String> = fs::read_dir(e.path())
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|x| x.file_name().to_str().map(str::to_string))
-            .collect();
-        match n.as_str() {
-            "tools" => inside.iter().all(|x| x == "platform-tools"),
-            "index" => inside.iter().all(|x| x.ends_with(".json")),
-            _ => true,
-        }
-    })
+    dir == default_cache_dir() || dir.join(MARKER).is_file()
 }
 
 /// Marks a downloads folder as RomCrate's own.
@@ -530,7 +505,7 @@ mod tests {
         // Move to B.
         let b = t.path().join("B");
         let notes = set_data_dir_in(&file, Some(b.clone())).unwrap();
-        assert_eq!(notes.len(), 3, "{notes:?}");
+        assert_eq!(notes.len(), 3, "{notes:?}"); // log, kept, downloads left
         assert!(
             b.join("kept/replaced-artwork/old.png").exists(),
             "kept pictures move too"
@@ -539,9 +514,11 @@ mod tests {
             fs::read_to_string(b.join("logs/romcrate-2026-11-16.log")).unwrap(),
             "hello"
         );
-        assert!(b.join("downloads/index/snes.json").exists());
+        // A's downloads folder wasn't marked (made by an older RomCrate), so it
+        // isn't taken for RomCrate's: left where it is, downloaded again.
+        assert!(a.join("downloads/index/snes.json").exists());
         assert!(b.join("downloads").join(MARKER).is_file());
-        assert!(!a.join("logs").exists() && !a.join("downloads").exists());
+        assert!(!a.join("logs").exists());
         assert_eq!(location_from(&file).data_dir.as_deref(), Some(b.as_path()));
         assert!(location_from(&file).log_enabled);
     }

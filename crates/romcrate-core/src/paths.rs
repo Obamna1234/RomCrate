@@ -109,7 +109,21 @@ pub fn rename_new(src: &Path, dst: &Path) -> std::io::Result<()> {
     // Windows has a rename that refuses to replace: use it (no links, so a
     // file can never end up with two names).
     use std::os::windows::ffi::OsStrExt;
-    let w = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    // Long paths (over 260 characters) need Windows' \\?\ form, as std uses.
+    let w = |p: &Path| -> Vec<u16> {
+        let s = p.to_string_lossy();
+        let long = if s.len() < 248 || s.starts_with(r"\\?\") || !p.is_absolute() {
+            s.into_owned()
+        } else if let Some(unc) = s.strip_prefix(r"\\") {
+            format!(r"\\?\UNC\{}", unc.replace('/', r"\"))
+        } else {
+            format!(r"\\?\{}", s.replace('/', r"\"))
+        };
+        std::ffi::OsStr::new(&long)
+            .encode_wide()
+            .chain([0])
+            .collect()
+    };
     let (s, d) = (w(src), w(dst));
     // SAFETY: both NUL-terminated; flags 0 = no replace, no copy across drives.
     let ok =

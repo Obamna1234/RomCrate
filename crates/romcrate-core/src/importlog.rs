@@ -390,11 +390,15 @@ fn claim(path: &Path) -> Option<fs::File> {
 
 /// Is any import running right now (in this or another RomCrate)?
 pub fn any_running(dir: &Path) -> bool {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|e| e.path().extension().is_some_and(|x| x == "jsonl") && claim(&e.path()).is_none())
+    fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
+        e.path().extension().is_some_and(|x| x == "jsonl")
+                // A record that can't be opened at all isn't a running import.
+                && OpenOptions::new()
+                    .read(true)
+                    .append(true)
+                    .open(e.path())
+                    .is_ok_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+    })
 }
 
 /// Undo a past run.
