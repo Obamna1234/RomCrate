@@ -84,8 +84,10 @@ impl Recorder {
             .format("%Y-%m-%d_%H%M%S%.3f")
             .to_string();
         let path = dir.join(format!("{id}.jsonl"));
+        // Read access too: Windows only locks a file opened for reading/writing.
         let file = OpenOptions::new()
             .create_new(true)
+            .read(true)
             .append(true)
             .open(&path)?;
         // Held until this import ends (the system lets go if RomCrate crashes):
@@ -384,6 +386,15 @@ fn claim(path: &Path) -> Option<fs::File> {
         Ok(()) => Some(f),
         Err(_) => None,
     }
+}
+
+/// Is any import running right now (in this or another RomCrate)?
+pub fn any_running(dir: &Path) -> bool {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.path().extension().is_some_and(|x| x == "jsonl") && claim(&e.path()).is_none())
 }
 
 /// Undo a past run.

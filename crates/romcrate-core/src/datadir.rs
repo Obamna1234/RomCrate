@@ -101,6 +101,10 @@ pub fn set_data_dir(new: Option<PathBuf>) -> anyhow::Result<Vec<String>> {
 }
 
 fn set_data_dir_in(file: &Path, new: Option<PathBuf>) -> anyhow::Result<Vec<String>> {
+    anyhow::ensure!(
+        !crate::importlog::any_running(&keep_dir().join("import-history")),
+        "An import is running — wait for it to finish before moving RomCrate's folder"
+    );
     let mut loc = location_from(file);
     let new = match new {
         Some(p) if p.as_os_str().is_empty() => None,
@@ -113,6 +117,9 @@ fn set_data_dir_in(file: &Path, new: Option<PathBuf>) -> anyhow::Result<Vec<Stri
         ..loc.clone()
     };
     let (new_log, new_cache) = dirs_for(&target);
+    // Mark the new downloads folder as RomCrate's only if RomCrate makes it:
+    // an existing folder of that name could be your own Downloads.
+    let cache_is_new = !new_cache.exists() || cache_is_ours(&new_cache);
     if let Some(d) = &new {
         fs::create_dir_all(d).map_err(|e| anyhow::anyhow!("can't use {}: {e}", d.display()))?;
         // Writable?
@@ -123,37 +130,98 @@ fn set_data_dir_in(file: &Path, new: Option<PathBuf>) -> anyhow::Result<Vec<Stri
     }
     let mut notes = Vec::new();
     let (old_keep, new_keep) = (keep_dir_of(&old_log), keep_dir_of(&new_log));
-    // On Windows the default downloads folder also holds the log and kept
-    // folders (%LOCALAPPDATA%\RomCrate): those move on their own, never as
-    // part of the downloads.
-    let ours = [old_log.clone(), old_keep.clone()];
-    for (what, from, to, skip) in [
-        ("log", &old_log, &new_log, &[][..]),
-        ("downloads", &old_cache, &new_cache, &ours[..]),
-        ("kept picture", &old_keep, &new_keep, &[][..]),
-    ] {
+    // Only RomCrate's own things move, never a whole folder: if you once chose
+    // your home folder, its "logs", "kept" or "downloads" could hold your files.
+    let old_cache_ours = cache_is_ours(&old_cache);
+    if !old_cache_ours && old_cache.exists() && old_cache != new_cache {
+        notes.push(format!(
+            "Left the downloads in {} (RomCrate didn't make that folder; it downloads again as needed)",
+            old_cache.display()
+        ));
+    }
+    let groups: [(&str, &PathBuf, &PathBuf, Vec<String>); 3] = [
+        ("log", &old_log, &new_log, own_logs(&old_log)),
+        (
+            "kept",
+            &old_keep,
+            &new_keep,
+            KEPT_FOLDERS.iter().map(|s| s.to_string()).collect(),
+        ),
+        (
+            "downloads",
+            &old_cache,
+            &new_cache,
+            if old_cache_ours {
+                OWN_DOWNLOAD_FOLDERS.iter().map(|s| s.to_string()).collect()
+            } else {
+                vec![]
+            },
+        ),
+    ];
+    for (what, from, to, names) in groups {
         if from == to || !from.exists() {
             continue;
         }
-        if to.starts_with(from) && !skip.iter().any(|s| to.starts_with(s)) {
-            anyhow::bail!("the new folder can't be inside the old {what} folder");
+        let mut n = 0;
+        for name in names {
+            let src = from.join(&name);
+            // Real files and folders only (a link could point anywhere).
+            let Ok(m) = fs::symlink_metadata(&src) else {
+                continue;
+            };
+            if !(m.is_dir() || m.is_file()) {
+                continue;
+            }
+            if to.starts_with(&src) {
+                anyhow::bail!("the new folder can't be inside RomCrate's old {what} folder");
+            }
+            let dst = to.join(&name);
+            if m.is_dir() {
+                let (k, left) = move_tree(&src, &dst, &[])?;
+                n += k;
+                for l in left {
+                    notes.push(format!(
+                        "Left {} where it was: a different file with that name is already in the new folder",
+                        l.display()
+                    ));
+                }
+            } else {
+                fs::create_dir_all(to)?;
+                let mut k = 0;
+                let mut left = Vec::new();
+                move_one(&src, &dst, &mut k, &mut left)?;
+                n += k;
+                for l in left {
+                    notes.push(format!(
+                        "Left {} where it was (a different one is in the new folder)",
+                        l.display()
+                    ));
+                }
+            }
         }
-        let (n, left) = move_tree(from, to, skip)?;
-        notes.push(format!(
-            "Moved {n} {what} file(s) from {} to {}",
-            from.display(),
-            to.display()
-        ));
-        for l in left {
+        if n > 0 {
             notes.push(format!(
-                "Left {} where it was: a different file with that name is already in the new folder",
-                l.display()
+                "Moved {n} {what} file(s) from {} to {}",
+                from.display(),
+                to.display()
             ));
         }
+        let _ = fs::remove_dir(from); // only if it's empty now
+    }
+    if loc_is_custom(&new) && cache_is_new {
+        fs::create_dir_all(&new_cache)?;
+        fs::write(
+            new_cache.join(MARKER),
+            "RomCrate's downloads folder (safe to clear).\n",
+        )?;
     }
     loc.data_dir = new;
     save(file, &loc)?;
     Ok(notes)
+}
+
+fn loc_is_custom(new: &Option<PathBuf>) -> bool {
+    new.is_some()
 }
 
 pub fn set_log_enabled(on: bool) -> anyhow::Result<()> {
@@ -201,19 +269,7 @@ fn move_files(
         if ft.is_dir() {
             move_files(&p, &dest, skip, n, left)?;
         } else if ft.is_file() {
-            if dest.exists() {
-                if crate::paths::same_contents(&p, &dest).unwrap_or(false) {
-                    fs::remove_file(&p)?;
-                } else {
-                    left.push(p);
-                }
-                continue;
-            }
-            if crate::paths::rename_new(&p, &dest).is_err() {
-                crate::paths::copy_new_checked(&p, &dest)?;
-                fs::remove_file(&p)?;
-            }
-            *n += 1;
+            move_one(&p, &dest, n, left)?;
         }
     }
     let _ = fs::remove_dir(from); // only goes if it's now empty
@@ -226,11 +282,91 @@ fn move_files(
 /// "Downloads" folder), those are never touched.
 pub const OWN_DOWNLOAD_FOLDERS: &[&str] = &["art", "db", "handheld", "index", "launchbox", "tools"];
 
+/// Move one file, never replacing: an identical file already there means the
+/// old one can go; a different one means the old one stays (and is listed).
+fn move_one(p: &Path, dest: &Path, n: &mut usize, left: &mut Vec<PathBuf>) -> anyhow::Result<()> {
+    if dest.exists() {
+        if crate::paths::same_contents(p, dest).unwrap_or(false) {
+            fs::remove_file(p)?;
+        } else {
+            left.push(p.to_path_buf());
+        }
+        return Ok(());
+    }
+    if crate::paths::rename_new(p, dest).is_err() {
+        crate::paths::copy_new_checked(p, dest)?;
+        fs::remove_file(p)?;
+    }
+    *n += 1;
+    Ok(())
+}
+
+/// RomCrate's folders inside "kept".
+const KEPT_FOLDERS: &[&str] = &[
+    "review",
+    "replaced-artwork",
+    "import-history",
+    "device-photos",
+];
+
+/// RomCrate's own log files in a log folder.
+fn own_logs(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .filter(|n| n.starts_with("romcrate-") && n.ends_with(".log"))
+        .collect()
+}
+
 /// Empty the downloads folder ("Clear cache") — only RomCrate's own folders in
 /// it; never the log or kept folders, nor anything else.
 pub fn clear_downloads() -> anyhow::Result<()> {
-    clear_own(&cache_dir())
+    let dir = cache_dir();
+    // Only a folder RomCrate made: its default one, or one it marked when you
+    // chose your own data folder (that folder could be anybody's "downloads").
+    anyhow::ensure!(
+        cache_is_ours(&dir),
+        "{} also holds files that aren't RomCrate's, so RomCrate won't empty it. Choose a separate folder for RomCrate in Settings → Data.",
+        dir.display()
+    );
+    clear_own(&dir)
 }
+
+/// Is this downloads folder RomCrate's? Its default one, one it marked, or one
+/// holding nothing but RomCrate's own folders (from before the mark existed).
+fn cache_is_ours(dir: &Path) -> bool {
+    if dir == default_cache_dir() || dir.join(MARKER).is_file() {
+        return true;
+    }
+    let Ok(rd) = fs::read_dir(dir) else {
+        return false;
+    };
+    rd.flatten().all(|e| {
+        let Some(n) = e.file_name().to_str().map(str::to_string) else {
+            return false;
+        };
+        if !OWN_DOWNLOAD_FOLDERS.contains(&n.as_str()) || !e.file_type().is_ok_and(|t| t.is_dir()) {
+            return false;
+        }
+        // The two names someone might also use: check they hold what RomCrate puts there.
+        let inside: Vec<String> = fs::read_dir(e.path())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|x| x.file_name().to_str().map(str::to_string))
+            .collect();
+        match n.as_str() {
+            "tools" => inside.iter().all(|x| x == "platform-tools"),
+            "index" => inside.iter().all(|x| x.ends_with(".json")),
+            _ => true,
+        }
+    })
+}
+
+/// Marks a downloads folder as RomCrate's own.
+const MARKER: &str = ".romcrate-downloads";
 
 fn clear_own(dir: &Path) -> anyhow::Result<()> {
     for name in OWN_DOWNLOAD_FOLDERS {
@@ -278,6 +414,36 @@ mod tests {
             fs::write(p, t).unwrap();
         }
         (cache, log, keep)
+    }
+
+    #[test]
+    fn only_a_downloads_folder_romcrate_made_is_marked_for_clearing() {
+        let t = tempfile::tempdir().unwrap();
+        let settings = t.path().join("cfg/location.json");
+        // You choose your home folder; it already has your own "downloads".
+        let home = t.path().join("home");
+        fs::create_dir_all(home.join("downloads/tools")).unwrap();
+        fs::write(home.join("downloads/tools/my tool.exe"), "mine").unwrap();
+        fs::create_dir_all(home.join("logs")).unwrap();
+        fs::write(home.join("logs/my server.log"), "mine").unwrap();
+        fs::create_dir_all(home.join("kept/letters")).unwrap();
+        fs::write(home.join("kept/letters/a.txt"), "mine").unwrap();
+        set_data_dir_in(&settings, Some(home.clone())).unwrap();
+        assert!(
+            !home.join("downloads").join(MARKER).exists(),
+            "your folder isn't claimed"
+        );
+        // A fresh folder RomCrate makes is marked.
+        let fresh = t.path().join("D/RomCrate data");
+        set_data_dir_in(&settings, Some(fresh.clone())).unwrap();
+        assert!(fresh.join("downloads").join(MARKER).is_file());
+        assert!(home.join("downloads/tools/my tool.exe").exists());
+        assert!(home.join("logs/my server.log").exists(), "your logs stay");
+        assert!(
+            home.join("kept/letters/a.txt").exists(),
+            "your kept folder stays"
+        );
+        assert!(!fresh.join("logs/my server.log").exists());
     }
 
     #[test]
@@ -357,8 +523,8 @@ mod tests {
         .unwrap();
         fs::create_dir_all(a.join("logs")).unwrap();
         fs::write(a.join("logs/romcrate-2026-11-16.log"), "hello").unwrap();
-        fs::create_dir_all(a.join("downloads/libretro")).unwrap();
-        fs::write(a.join("downloads/libretro/snes.json"), "{}").unwrap();
+        fs::create_dir_all(a.join("downloads/index")).unwrap();
+        fs::write(a.join("downloads/index/snes.json"), "{}").unwrap();
         fs::create_dir_all(a.join("kept/replaced-artwork")).unwrap();
         fs::write(a.join("kept/replaced-artwork/old.png"), "png").unwrap();
         // Move to B.
@@ -373,7 +539,8 @@ mod tests {
             fs::read_to_string(b.join("logs/romcrate-2026-11-16.log")).unwrap(),
             "hello"
         );
-        assert!(b.join("downloads/libretro/snes.json").exists());
+        assert!(b.join("downloads/index/snes.json").exists());
+        assert!(b.join("downloads").join(MARKER).is_file());
         assert!(!a.join("logs").exists() && !a.join("downloads").exists());
         assert_eq!(location_from(&file).data_dir.as_deref(), Some(b.as_path()));
         assert!(location_from(&file).log_enabled);
