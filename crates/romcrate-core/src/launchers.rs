@@ -848,7 +848,9 @@ fn write_gamelist(
     images: bool,
     overwrite: bool,
 ) -> anyhow::Result<Vec<String>> {
-    let useful = |r: &GameArt| (images && !r.files.is_empty()) || r.info.is_some();
+    // Identified games are listed too (with their real name), even without pictures.
+    let useful =
+        |r: &GameArt| (images && !r.files.is_empty()) || r.info.is_some() || r.matched.is_some();
     if !results.iter().any(useful) {
         return Ok(vec![]);
     }

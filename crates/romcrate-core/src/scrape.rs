@@ -905,7 +905,9 @@ impl Ctx {
         );
         (
             status,
-            (!files.is_empty() || info.is_some()).then(|| GameArt {
+            // Kept when the game was identified too, even with no pictures:
+            // the launcher then shows its real name, not the file name.
+            (!files.is_empty() || info.is_some() || matched_id.is_some()).then(|| GameArt {
                 game: game.clone(),
                 files,
                 info,

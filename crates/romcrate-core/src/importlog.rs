@@ -496,8 +496,17 @@ pub fn recover(dir: &Path) -> Vec<(String, UndoResult)> {
         let Ok(path) = run_path(dir, &run.id) else {
             continue;
         };
-        // Still running somewhere: not cut off, leave it alone.
-        let Some(mut f) = claim(&path) else {
+        // Still running somewhere: not cut off, leave it alone. (Windows lets
+        // go of a killed program's lock a moment later, so give it 3 s.)
+        let mut f = None;
+        for _ in 0..15 {
+            f = claim(&path);
+            if f.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        let Some(mut f) = f else {
             continue;
         };
         let mut r = UndoResult::default();
