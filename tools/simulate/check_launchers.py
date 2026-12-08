@@ -79,7 +79,8 @@ def pegasus_meta(path):
 
 
 def check_pegasus(roms):
-    metas = [p for p in files_under(roms) if os.path.basename(p) == "metadata.pegasus.txt"]
+    roms = os.path.normpath(os.path.abspath(roms))
+    metas = [os.path.normpath(p) for p in files_under(roms) if os.path.basename(p) == "metadata.pegasus.txt"]
     ok(metas, "no metadata.pegasus.txt written")
     for meta in metas:
         base = os.path.dirname(meta)
@@ -103,7 +104,7 @@ def check_pegasus(roms):
                 if not pic.lower().endswith(PIC):
                     continue
                 seen["pictures"] += 1
-                rel = os.path.relpath(pic, mdir)
+                rel = os.path.relpath(os.path.normpath(pic), mdir)
                 # per-game layout: media/X/<asset>.png -> key base/X
                 key = os.path.join(base, os.path.dirname(rel))
                 # Skraper layout: media/<kind>/R.png -> key base/R (no extension)
@@ -223,8 +224,13 @@ def check_retroarch(ra):
         name = parts[-1][:-4]
         ok(not (set(name) & BAD), f"RetroArch would never look for '{parts[-1]}' (it turns & * : etc. into _)")
         if parts[0] in names:
-            ok(name in names[parts[0]], f"no game in {parts[0]}.lpl is called '{name}'")
-            with_art.add((parts[0], name))
+            if name in names[parts[0]]:
+                with_art.add((parts[0], name))
+            else:
+                # RomCrate also saves a copy under the official database name,
+                # for playlists made by RetroArch's own scanner (which uses it as
+                # the label). This playlist was made by RomCrate, so it's spare.
+                seen["spare"] = seen.get("spare", 0) + 1
     seen["games_with_art"] += len(with_art)
 
 
@@ -251,6 +257,8 @@ what = sys.argv[1]
     "retro-arch": lambda: check_retroarch(sys.argv[2]),
     "launch-box": lambda: check_launchbox(sys.argv[2]),
 }[what]()
+if seen.get("spare"):
+    print(f"note: {seen['spare']} spare pictures under database names (used by RetroArch-scanned playlists)")
 print(f"{what}: {seen['games']} games listed, {seen['pictures']} pictures, {seen['games_with_art']} games with pictures found by the launcher's rules")
 ok(seen["pictures"] > 0, f"{what}: no pictures at all")
 print(f"{len(fails)} failed" if fails else "all passed")

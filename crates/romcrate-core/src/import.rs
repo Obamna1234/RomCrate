@@ -1167,14 +1167,14 @@ fn finish_plan(
         if it.state == ItemState::Ready {
             keep_apart(dest, it, &mut taken);
         }
-        if it.state == ItemState::Ready && biggest_file(it) > FAT32_MAX {
-            if let Some(max) = *limit.get_or_insert_with(|| size_limit(dest)) {
-                it.state = ItemState::Skipped(format!(
-                    "Too big for this drive: a file is {}, and the drive's format (FAT32) can't hold files over {}. Reformat the drive as exFAT, or compress the game to CHD first.",
-                    crate::archive::human(biggest_file(it)),
-                    crate::archive::human(max)
+        if it.state == ItemState::Ready
+            && biggest_file(it) > FAT32_MAX
+            && limit.get_or_insert_with(|| size_limit(dest)).is_some()
+        {
+            it.state = ItemState::Skipped(format!(
+                    "Too big for this drive: it has a {} file, and this drive is FAT32 (like most USB sticks and many SD cards), which can't hold a file of 4 GB or more. Reformat the drive as exFAT, or compress the game to CHD first.",
+                    crate::archive::human(biggest_file(it))
                 ));
-            }
         }
         if it.state == ItemState::Ready {
             let same = mode == Mode::Move
@@ -1362,41 +1362,85 @@ thread_local! {
 }
 
 /// The largest file the drive holding `dest` can store, if it has a limit
-/// (FAT32: just under 4 GB). Asks the drive directly: a temporary empty file is
-/// stretched to 4 GB (no data written) and removed at once; FAT32 refuses.
+/// (FAT32: just under 4 GB). Asks the system which format the drive has;
+/// nothing is written.
 fn size_limit(dest: &Path) -> Option<u64> {
     #[cfg(test)]
     if let Some(l) = TEST_LIMIT.with(|c| c.get()) {
         return l;
     }
     let dir = dest.ancestors().find(|p| p.is_dir())?;
-    let probe = dir.join(format!(".romcrate-size-check-{}", std::process::id()));
-    let f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)
-        .ok()?;
-    let r = f.set_len(FAT32_MAX + 1);
-    drop(f);
-    let _ = fs::remove_file(&probe);
-    match r {
-        Ok(()) => None,
-        Err(e) => says_too_large(&e, fs4::available_space(dir).ok()).then_some(FAT32_MAX),
-    }
+    is_fat(dir).then_some(FAT32_MAX)
 }
 
-/// Does this error mean "the drive's format can't hold a file this big"?
-fn says_too_large(e: &std::io::Error, free: Option<u64>) -> bool {
-    if e.kind() == std::io::ErrorKind::FileTooLarge {
-        return true;
+/// Is this folder on a FAT drive (FAT32 / FAT16)? exFAT and everything else: no.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn is_fat(dir: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: c is a valid NUL-terminated path and st a writable statfs.
+    if unsafe { libc::statfs(c.as_ptr(), &mut st) } != 0 {
+        return false;
     }
-    match e.raw_os_error() {
-        Some(27) if cfg!(unix) => true,     // EFBIG
-        Some(223) if cfg!(windows) => true, // ERROR_FILE_TOO_LARGE
-        // Windows' FAT32 says "disk full" — believable only with plenty free.
-        Some(112) if cfg!(windows) => free.is_some_and(|f| f > FAT32_MAX + (1 << 30)),
-        _ => false,
+    st.f_type as i64 == 0x4d44 // MSDOS_SUPER_MAGIC (vfat)
+}
+
+#[cfg(target_os = "macos")]
+fn is_fat(dir: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: c is a valid NUL-terminated path and st a writable statfs.
+    if unsafe { libc::statfs(c.as_ptr(), &mut st) } != 0 {
+        return false;
     }
+    // SAFETY: the kernel fills f_fstypename with a NUL-terminated name.
+    let name = unsafe { std::ffi::CStr::from_ptr(st.f_fstypename.as_ptr()) };
+    name.to_bytes() == b"msdos"
+}
+
+#[cfg(windows)]
+fn is_fat(dir: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW};
+    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+    let mut root = [0u16; 1024];
+    let mut fs_name = [0u16; 64];
+    // SAFETY: NUL-terminated input; output buffers with their lengths.
+    unsafe {
+        if GetVolumePathNameW(wide.as_ptr(), root.as_mut_ptr(), root.len() as u32) == 0 {
+            return false;
+        }
+        if GetVolumeInformationW(
+            root.as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            fs_name.as_mut_ptr(),
+            fs_name.len() as u32,
+        ) == 0
+        {
+            return false;
+        }
+    }
+    let n = fs_name
+        .iter()
+        .position(|c| *c == 0)
+        .unwrap_or(fs_name.len());
+    let name = String::from_utf16_lossy(&fs_name[..n]);
+    name.eq_ignore_ascii_case("FAT32") || name.eq_ignore_ascii_case("FAT")
+}
+
+#[cfg(not(any(unix, windows)))]
+fn is_fat(_dir: &Path) -> bool {
+    false
 }
 
 fn free_space(dest: &Path) -> Option<u64> {
@@ -1711,7 +1755,7 @@ fn transfer_item(
             if let Some(d) = dst.parent() {
                 fs::create_dir_all(d)?;
             }
-            if mode == Mode::Move && fs::rename(src, dst).is_ok() {
+            if mode == Mode::Move && crate::paths::rename_new(src, dst).is_ok() {
                 // Same drive: an instant, safe rename.
                 renamed.push((src.clone(), dst.clone()));
                 on_bytes(fs::metadata(dst).map(|m| m.len()).unwrap_or(0));
@@ -1731,8 +1775,14 @@ fn transfer_item(
                 if !was_renamed && !was_written {
                     continue; // already there, untouched
                 }
-                // Originals are removed only once every copy is verified.
-                let moved = was_renamed || (mode == Mode::Move && fs::remove_file(src).is_ok());
+                // Originals are removed only once every copy is verified, and
+                // only while that copy is still there, whole.
+                let copy_ok = || {
+                    fs::metadata(dst)
+                        .is_ok_and(|d| fs::metadata(src).is_ok_and(|s| s.len() == d.len()))
+                };
+                let moved = was_renamed
+                    || (mode == Mode::Move && copy_ok() && fs::remove_file(src).is_ok());
                 ops.push(crate::importlog::FileOp {
                     from: src.clone(),
                     to: dst.clone(),
@@ -1748,7 +1798,7 @@ fn transfer_item(
                 let _ = fs::remove_file(w);
             }
             for (src, dst) in renamed.iter().rev() {
-                let _ = fs::rename(dst, src);
+                let _ = crate::paths::rename_new(dst, src);
             }
             Err(e)
         }
@@ -1804,11 +1854,13 @@ fn copy_verified(
         let _ = fs::remove_file(&part);
         anyhow::bail!("the copy didn't match the original (drive or cable problem?) — removed");
     }
-    if dst.exists() {
+    if let Err(e) = crate::paths::rename_new(&part, dst) {
         let _ = fs::remove_file(&part);
-        anyhow::bail!("{} appeared while copying — not overwritten", dst.display());
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            anyhow::bail!("{} appeared while copying — not overwritten", dst.display());
+        }
+        return Err(e.into());
     }
-    fs::rename(&part, dst)?;
     Ok(())
 }
 
@@ -2130,6 +2182,62 @@ mod tests {
     }
 
     #[test]
+    fn undo_keeps_your_folders_copies_of_changed_originals_and_unplugged_sources() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest, log) = (
+            t.path().join("in"),
+            t.path().join("ROMs"),
+            t.path().join("log"),
+        );
+        let run = |mode| {
+            let p = plan_of(&src, &dest, mode);
+            execute_logged(
+                &p,
+                &HashMap::new(),
+                &HashSet::new(),
+                &AtomicBool::new(false),
+                &|_| {},
+                Some(&log),
+            )
+        };
+        // Your own empty console folder (ES-DE makes these) is already there.
+        fs::create_dir_all(dest.join("nes")).unwrap();
+        write(&src.join("A.nes"), b"NES\x1a a");
+        write(&src.join("B.gba"), &gba_rom());
+        let s = run(Mode::Copy);
+        assert_eq!(s.imported, 2, "{s:?}");
+        // You patch an original afterwards (same size): its copy is the only
+        // copy of the old version now, so undo keeps it.
+        fs::write(src.join("A.nes"), b"NES\x1a b").unwrap();
+        let r = crate::importlog::undo(&log, &s.undo_id.unwrap()).unwrap();
+        assert!(dest.join("nes/A.nes").exists(), "{r:?}");
+        assert!(
+            !dest.join("gba").exists(),
+            "the folder RomCrate made is tidied"
+        );
+        assert!(dest.join("nes").is_dir(), "your own folder stays");
+
+        // A move from a drive that's unplugged when you undo.
+        let usb = t.path().join("usb");
+        write(&usb.join("games/C.nes"), b"NES\x1a c");
+        let p = plan_of(&usb, &dest, Mode::Move);
+        let s = execute_logged(
+            &p,
+            &HashMap::new(),
+            &HashSet::new(),
+            &AtomicBool::new(false),
+            &|_| {},
+            Some(&log),
+        );
+        assert_eq!(s.imported, 1);
+        fs::rename(&usb, t.path().join("usb-unplugged")).unwrap();
+        let r = crate::importlog::undo(&log, &s.undo_id.unwrap()).unwrap();
+        assert!(dest.join("nes/C.nes").exists(), "left in the library");
+        assert!(!usb.exists(), "the drive's folder isn't rebuilt");
+        assert!(r.kept.iter().any(|k| k.contains("connected")), "{r:?}");
+    }
+
+    #[test]
     fn undo_a_copy_removes_only_unchanged_copies_and_never_overwrites() {
         let t = tempfile::tempdir().unwrap();
         let (src, dest, log) = (
@@ -2213,6 +2321,39 @@ mod tests {
             snes_rom(false),
             "both survive"
         );
+    }
+
+    #[test]
+    fn an_import_that_is_still_running_is_never_recovered_or_undone() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest, log) = (
+            t.path().join("in"),
+            t.path().join("ROMs"),
+            t.path().join("log"),
+        );
+        write(&src.join("Game.cue"), b"FILE \"Game.bin\" BINARY\n");
+        let cue_to = dest.join("psx/Game.cue");
+        let mut rec = crate::importlog::Recorder::start(&log, true, &dest).unwrap();
+        rec.begin("Game.cue", &[(src.join("Game.cue"), cue_to.clone())])
+            .unwrap();
+        // The copy is finished; the original is about to be removed.
+        write(&cue_to, b"FILE \"Game.bin\" BINARY\n");
+        // A second RomCrate starts now: it must leave this import alone.
+        assert!(crate::importlog::recover(&log).is_empty());
+        assert!(cue_to.exists(), "the running import's copy is untouched");
+        let id = crate::importlog::runs(&log)
+            .first()
+            .map(|r| r.id.clone())
+            .unwrap_or_else(|| {
+                // (Windows can't read a locked record: take the id from the name.)
+                rec.path.file_stem().unwrap().to_string_lossy().into_owned()
+            });
+        let e = crate::importlog::undo(&log, &id).unwrap_err().to_string();
+        assert!(e.contains("still running"), "{e}");
+        // It crashes (the lock goes with it): now it is rolled back.
+        drop(rec);
+        assert_eq!(crate::importlog::recover(&log).len(), 1);
+        assert!(!cue_to.exists() && src.join("Game.cue").exists());
     }
 
     #[test]
@@ -2362,31 +2503,10 @@ mod tests {
     }
 
     #[test]
-    fn only_a_too_large_answer_counts_as_the_fat32_limit() {
-        use std::io::{Error, ErrorKind};
-        assert!(says_too_large(&Error::from(ErrorKind::FileTooLarge), None));
-        assert!(!says_too_large(
-            &Error::from(ErrorKind::PermissionDenied),
-            None
-        ));
-        assert!(!says_too_large(
-            &Error::from(ErrorKind::StorageFull),
-            Some(1 << 40)
-        ));
-        #[cfg(unix)]
-        assert!(says_too_large(&Error::from_raw_os_error(27), None));
-        #[cfg(windows)]
-        {
-            assert!(says_too_large(&Error::from_raw_os_error(223), None));
-            assert!(says_too_large(
-                &Error::from_raw_os_error(112),
-                Some(1 << 40)
-            ));
-            assert!(!says_too_large(
-                &Error::from_raw_os_error(112),
-                Some(1 << 30)
-            ));
-        }
+    fn an_ordinary_drive_is_not_taken_for_fat32() {
+        let t = tempfile::tempdir().unwrap();
+        assert!(!is_fat(t.path()));
+        assert_eq!(size_limit(&t.path().join("not/made/yet")), None);
     }
 
     #[test]

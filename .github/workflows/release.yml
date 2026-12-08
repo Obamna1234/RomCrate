@@ -40,6 +40,15 @@ jobs:
       release_id: ${{ steps.release.outputs.id }}
       channel: ${{ steps.vars.outputs.channel }}
     steps:
+      - name: Gate — only from main or a v* tag
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/heads/main|refs/tags/v*) echo "releasing from $REF" ;;
+            *) echo "::error::Releases are made from main (or a v* tag), not $REF."; exit 1 ;;
+          esac
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Gate — CI and the simulation passed on this exact commit
@@ -117,6 +126,8 @@ jobs:
   app:
     name: App (${{ matrix.name }})
     needs: prepare
+    # Gets the release secrets: only builds of main / v* tags (CLAUDE.md).
+    environment: release
     permissions:
       contents: write
     strategy:
@@ -164,6 +175,8 @@ jobs:
   cli:
     name: CLI (${{ matrix.target }})
     needs: prepare
+    # Gets the release secrets: only builds of main / v* tags (CLAUDE.md).
+    environment: release
     permissions:
       contents: write
     strategy:

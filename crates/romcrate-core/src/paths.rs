@@ -99,6 +99,32 @@ pub fn copy_new_checked(src: &Path, dst: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Rename a file, never replacing one that is already at `dst` (a plain
+/// rename silently replaces it). Same drive: hard-link into place (refused if
+/// anything is there), then drop the old name. Drives without hard links
+/// (FAT32, exFAT) fall back to check-then-rename. Different drives: an error,
+/// so the caller copies instead.
+pub fn rename_new(src: &Path, dst: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(src, dst) {
+        Ok(()) => match std::fs::remove_file(src) {
+            Ok(()) => return Ok(()),
+            // e.g. a read-only file on Windows: undo the link, rename instead.
+            Err(_) => {
+                let _ = std::fs::remove_file(dst);
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e),
+        Err(_) => {}
+    }
+    if std::fs::symlink_metadata(dst).is_ok() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("{} already exists", dst.display()),
+        ));
+    }
+    std::fs::rename(src, dst)
+}
+
 /// Do two files hold exactly the same bytes?
 pub fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
     use std::io::Read;
@@ -122,6 +148,20 @@ pub fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rename_new_never_replaces() {
+        let t = tempfile::tempdir().unwrap();
+        let (a, b, c) = (t.path().join("a"), t.path().join("b"), t.path().join("c"));
+        std::fs::write(&a, b"mine").unwrap();
+        std::fs::write(&b, b"already there").unwrap();
+        assert!(rename_new(&a, &b).is_err());
+        assert_eq!(std::fs::read(&b).unwrap(), b"already there");
+        assert_eq!(std::fs::read(&a).unwrap(), b"mine");
+        rename_new(&a, &c).unwrap();
+        assert!(!a.exists());
+        assert_eq!(std::fs::read(&c).unwrap(), b"mine");
+    }
 
     #[test]
     fn sanitizes() {

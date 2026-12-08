@@ -156,12 +156,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q >/dev/null
-          sudo apt-get install -y -q dosfstools exfatprogs samba cifs-utils >/dev/null
+          sudo apt-get install -y -q dosfstools exfatprogs exfat-fuse samba cifs-utils >/dev/null
+          sudo modprobe exfat 2>/dev/null || echo "NOTE  no exFAT in this kernel: using the exFAT FUSE driver"
           for fs in fat32 exfat; do
             truncate -s 6G "$RUNNER_TEMP/$fs.img"
             if [ $fs = fat32 ]; then mkfs.vfat -F 32 -n RCFAT "$RUNNER_TEMP/$fs.img"; else mkfs.exfat -L RCEXFAT "$RUNNER_TEMP/$fs.img"; fi
             sudo mkdir -p /mnt/$fs
-            sudo mount -o loop,uid=$(id -u),gid=$(id -g),utf8 "$RUNNER_TEMP/$fs.img" /mnt/$fs
+            if [ $fs = exfat ] && ! grep -qw exfat /proc/filesystems; then
+              sudo mount.exfat-fuse -o allow_other,uid=$(id -u),gid=$(id -g) "$(sudo losetup -f --show "$RUNNER_TEMP/$fs.img")" /mnt/$fs
+            else
+              sudo mount -o loop,uid=$(id -u),gid=$(id -g),utf8 "$RUNNER_TEMP/$fs.img" /mnt/$fs
+            fi
           done
           # A network share on this machine, reached over SMB (guest, local only).
           sudo mkdir -p /srv/rcshare && sudo chmod 777 /srv/rcshare
@@ -420,3 +425,81 @@ jobs:
           if ($p.HasExited) { throw "FAIL  the updated app exited within 20s (code $($p.ExitCode))" }
           Stop-Process $p
           "PASS  the updated app starts and runs"
+
+  update-unix:
+    name: Update over the last release (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf xvfb
+      - name: Install the last release, use it, and leave the kind of files a user has
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          O="$RUNNER_TEMP/old"; mkdir -p "$O"
+          if [ "$RUNNER_OS" = Linux ]; then
+            gh release download -R "$GITHUB_REPOSITORY" -p "*_amd64.deb" -D "$O"
+            sudo apt-get install -y -q "$O"/*.deb
+            APP=$(dpkg -L "$(dpkg-deb -f "$O"/*.deb Package)" | grep -E '/bin/[^/]+$' | head -1)
+            CONF="$HOME/.config/RomCrate"; DATA="$HOME/.local/share/RomCrate"; WEB="$HOME/.local/share/io.github.obamna1234.romcrate"
+            (xvfb-run -a "$APP" & echo $! > "$O/pid"; sleep 20; pkill -f "$APP" || true) || true
+          else
+            gh release download -R "$GITHUB_REPOSITORY" -p "*_universal.dmg" -D "$O"
+            V=$(hdiutil attach -nobrowse "$O"/*.dmg | tail -1 | cut -f3-)
+            cp -R "$V"/*.app /Applications/
+            hdiutil detach "$V"
+            APP=$(ls -d /Applications/RomCrate.app/Contents/MacOS/* | head -1)
+            CONF="$HOME/Library/Application Support/RomCrate"; DATA="$CONF"; WEB="$HOME/Library/WebKit/io.github.obamna1234.romcrate"
+            "$APP" & P=$!; sleep 20; kill $P || true
+          fi
+          echo "old app: $APP"
+          mkdir -p "$CONF" "$DATA/kept/import-history" "$DATA/kept/replaced-artwork/2026-01-01_000000"
+          printf '{"dataDir":null,"logEnabled":true}' > "$CONF/location.json"
+          printf '{"op":"start","id":"2026-01-01_000000.000","moving":true,"dest":"/ROMs"}\n' > "$DATA/kept/import-history/2026-01-01_000000.000.jsonl"
+          printf '{"id":"2026-01-01_000000","kept":[],"replaced":0,"failed":[]}' > "$DATA/kept/replaced-artwork/2026-01-01_000000/manifest.json"
+          find "$CONF" "$DATA" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$RUNNER_TEMP/before.txt"
+          echo "user files recorded: $(wc -l < "$RUNNER_TEMP/before.txt")"
+          if [ -d "$WEB" ]; then echo "WEB=$WEB" >> "$GITHUB_ENV"; echo "app's saved settings (WebView data) at $WEB"; else echo "NOTE  no WebView data folder at $WEB after the first start"; fi
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Build this version and install it over the old one
+        run: |
+          set -e
+          npm ci
+          if [ "$RUNNER_OS" = Linux ]; then
+            npx tauri build --bundles deb --config '{"version":"0.99.0"}'
+            sudo apt-get install -y -q ./target/release/bundle/deb/*.deb
+            v=$(dpkg-deb -f target/release/bundle/deb/*.deb Package | xargs dpkg-query -W -f '${Version}')
+          else
+            npx tauri build --bundles app --config '{"version":"0.99.0"}'
+            # What dragging the new app onto the old one in Applications does: replace the bundle.
+            rm -rf /Applications/RomCrate.app
+            cp -R target/release/bundle/macos/RomCrate.app /Applications/
+            v=$(defaults read /Applications/RomCrate.app/Contents/Info.plist CFBundleShortVersionString)
+          fi
+          case "$v" in 0.99.0*) echo "PASS  updated in place to $v";; *) echo "FAIL  still $v"; exit 1;; esac
+      - name: Check nothing of the user's changed and the app starts
+        run: |
+          shasum -a 256 -c "$RUNNER_TEMP/before.txt" && echo "PASS  all $(wc -l < "$RUNNER_TEMP/before.txt") user files are still there, unchanged"
+          if [ -n "$WEB" ]; then [ -d "$WEB" ] && echo "PASS  the app's saved settings (WebView data) are still there" || { echo "FAIL  WebView data gone"; exit 1; }; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$APP" & else "$APP" & fi
+          sleep 20
+          pgrep -f "$APP" >/dev/null && echo "PASS  the updated app starts and runs" || { echo "FAIL  the updated app exited within 20s"; exit 1; }
+          pkill -f "$APP" || true

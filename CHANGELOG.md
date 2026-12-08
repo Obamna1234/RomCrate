@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0 (beta 0.8.0-1) — Safer with your files
+
+A test version: everything below passed the automated tests on Windows, macOS and Linux, but the handheld features still need trying on a real device.
+
+- **Undo an import** ("Undo this import", and "Earlier imports" on the Import page). Every file RomCrate copies or moves is recorded first; undo puts things back and never overwrites or removes anything that changed since.
+- **Crash-safe imports:** if RomCrate, the PC or the power stops in the middle, the half-done game is put back as it was the next time RomCrate starts. A second RomCrate window never touches an import that is still running.
+- **USB sticks, SD cards and network drives** tested for real (FAT32, exFAT, Windows shares). A game too big for a FAT32 drive (a file of 4 GB or more) is flagged in the preview, with what to do, instead of failing after a long copy.
+- **Two files with the same name** in different folders are both kept ("Game (2).nes"); a true duplicate is imported once.
+- **Launchers:** Pegasus now finds pictures for games in subfolders; RetroArch finds covers whose official name has "&" in it. Every launcher's output is checked against that launcher's own rules.
+- **If the artwork server is down**, the game list and launch lines are still written; pictures follow on the next run.
+- **Send to handheld** checks each file again right before copying, so a file that appeared on the handheld meanwhile is never replaced.
+- **Fixed (security review):** "Clear cache" only removes RomCrate's own download folders (before, on Windows, it also deleted the log, kept pictures and import records — and could empty a folder you chose); handheld file names can't write outside RomCrate's folder; put back won't overwrite a picture you changed or restore onto a different handheld; Game settings per game only accepts values from the list.
+- Updated libraries, including fixes for published security advisories.
+
 ## 0.7.0 — Picture styles
 
 - **Choose how each console looks** (Game settings → Each console, SNES and NES): **Sharp pixels** (the default, as before), **Smooth HD** (ScaleFX: clean outlines, like an HD remaster — great for Donkey Kong Country and Yoshi's Island), **CRT TV** (crt-easymode — great on a big TV), **CRT TV (best quality)** (crt-guest-advanced, heavier, Vulkan only) or **No shader**. Shader paths checked against libretro's slang-shaders and glsl-shaders. Only Sharp is marked tested on a real device so far.

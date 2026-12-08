@@ -12,7 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -42,6 +42,10 @@ enum Line {
     Begin {
         game: String,
         pairs: Vec<(PathBuf, PathBuf)>,
+        /// Folders this game's import is about to create (undo removes only
+        /// these, and only when empty). Older records: none.
+        #[serde(default)]
+        made: Vec<PathBuf>,
     },
     #[serde(rename_all = "camelCase")]
     Done {
@@ -70,6 +74,7 @@ pub fn mtime(p: &Path) -> u64 {
 pub struct Recorder {
     file: fs::File,
     pub path: PathBuf,
+    dest: PathBuf,
 }
 
 impl Recorder {
@@ -83,7 +88,14 @@ impl Recorder {
             .create_new(true)
             .append(true)
             .open(&path)?;
-        let mut r = Recorder { file, path };
+        // Held until this import ends (the system lets go if RomCrate crashes):
+        // another RomCrate never recovers or undoes an import that is running.
+        file.lock()?;
+        let mut r = Recorder {
+            file,
+            path,
+            dest: dest.to_path_buf(),
+        };
         r.line(&Line::Start {
             id,
             moving,
@@ -99,9 +111,21 @@ impl Recorder {
         Ok(())
     }
     pub fn begin(&mut self, game: &str, pairs: &[(PathBuf, PathBuf)]) -> anyhow::Result<()> {
+        let mut made: Vec<PathBuf> = Vec::new();
+        for (_, to) in pairs {
+            let mut d = to.parent();
+            while let Some(x) = d {
+                if x.exists() || !x.starts_with(&self.dest) || made.iter().any(|m| m == x) {
+                    break;
+                }
+                made.push(x.to_path_buf());
+                d = x.parent();
+            }
+        }
         self.line(&Line::Begin {
             game: game.into(),
             pairs: pairs.to_vec(),
+            made,
         })
     }
     pub fn done(&mut self, game: &str, files: Vec<FileOp>) -> anyhow::Result<()> {
@@ -137,10 +161,24 @@ struct Parsed {
     run: Run,
     done: Vec<FileOp>,
     open: Option<(String, Vec<(PathBuf, PathBuf)>)>,
+    /// Folders the import created.
+    made: Vec<PathBuf>,
 }
 
 fn parse(path: &Path) -> Option<Parsed> {
-    let text = fs::read_to_string(path).ok()?;
+    parse_text(&fs::read_to_string(path).ok()?)
+}
+
+/// Read a record through the handle that holds its lock (on Windows a locked
+/// file can't be read through any other handle).
+fn parse_file(f: &mut fs::File) -> Option<Parsed> {
+    let mut text = String::new();
+    f.seek(SeekFrom::Start(0)).ok()?;
+    f.read_to_string(&mut text).ok()?;
+    parse_text(&text)
+}
+
+fn parse_text(text: &str) -> Option<Parsed> {
     let mut run = Run {
         id: String::new(),
         moving: false,
@@ -153,6 +191,7 @@ fn parse(path: &Path) -> Option<Parsed> {
     };
     let mut done = Vec::new();
     let mut open = None;
+    let mut made = Vec::new();
     // A torn last line (power cut while writing it) is ignored.
     for l in text
         .lines()
@@ -164,7 +203,14 @@ fn parse(path: &Path) -> Option<Parsed> {
                 run.moving = moving;
                 run.dest = dest;
             }
-            Line::Begin { game, pairs } => open = Some((game, pairs)),
+            Line::Begin {
+                game,
+                pairs,
+                made: m,
+            } => {
+                made.extend(m);
+                open = Some((game, pairs));
+            }
             Line::Done { files, .. } => {
                 open = None;
                 run.games += 1;
@@ -180,7 +226,12 @@ fn parse(path: &Path) -> Option<Parsed> {
         return None;
     }
     run.interrupted = open.as_ref().map(|(g, _)| g.clone());
-    Some(Parsed { run, done, open })
+    Some(Parsed {
+        run,
+        done,
+        open,
+        made,
+    })
 }
 
 /// Where RomCrate keeps these records (moves with the data folder).
@@ -258,11 +309,19 @@ fn put_back(op: &FileOp, r: &mut UndoResult) {
             ));
             return;
         }
+        // The folder it came from is still there after any import (moves
+        // never remove folders). Gone means its drive isn't connected, say:
+        // never rebuild it (that could hide the file under the drive later).
+        if op.from.parent().is_some_and(|d| !d.is_dir()) {
+            r.kept.push(format!(
+                "{}: the folder it came from ({}) isn't there — is that drive connected? Left where it is; undo again once it is",
+                op.to.display(),
+                op.from.parent().unwrap_or(Path::new("")).display()
+            ));
+            return;
+        }
         let res = (|| -> anyhow::Result<()> {
-            if let Some(d) = op.from.parent() {
-                fs::create_dir_all(d)?;
-            }
-            if fs::rename(&op.to, &op.from).is_err() {
+            if crate::paths::rename_new(&op.to, &op.from).is_err() {
                 // Another drive: copy, check, then remove.
                 crate::paths::copy_new_checked(&op.to, &op.from)?;
                 fs::remove_file(&op.to)?;
@@ -276,7 +335,15 @@ fn put_back(op: &FileOp, r: &mut UndoResult) {
                 .push(format!("{}: couldn't move it back ({e})", op.to.display())),
         }
     } else {
-        // A copy: removed only while the original is still there.
+        // A copy: removed only while the original is still there, the same.
+        if op.from.exists() && !crate::paths::same_contents(&op.from, &op.to).unwrap_or(false) {
+            r.kept.push(format!(
+                "{}: the original ({}) has changed since, so this copy is kept",
+                op.to.display(),
+                op.from.display()
+            ));
+            return;
+        }
         if !op.from.exists() {
             r.kept.push(format!(
                 "{}: the original ({}) is gone, so this copy is kept",
@@ -294,49 +361,62 @@ fn put_back(op: &FileOp, r: &mut UndoResult) {
     }
 }
 
-/// Remove folders the import left empty (only inside its destination).
-fn tidy_dirs(dest: &Path, ops: &[FileOp]) {
-    let mut dirs: Vec<PathBuf> = ops
+/// Remove folders the import created, if they're empty again. Folders that
+/// were there before (even empty ones) stay.
+fn tidy_dirs(dest: &Path, made: &[PathBuf]) {
+    let mut dirs: Vec<&PathBuf> = made
         .iter()
-        .filter_map(|o| o.to.parent().map(Path::to_path_buf))
+        .filter(|d| d.starts_with(dest) && *d != dest)
         .collect();
-    dirs.sort();
+    // Deepest first.
+    dirs.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
     dirs.dedup();
-    for mut d in dirs {
-        while d.starts_with(dest) && d != dest {
-            if fs::remove_dir(&d).is_err() {
-                break; // not empty (or not ours to remove)
-            }
-            match d.parent() {
-                Some(p) => d = p.to_path_buf(),
-                None => break,
-            }
-        }
+    for d in dirs {
+        let _ = fs::remove_dir(d); // only goes if empty
+    }
+}
+
+/// Is this import still running (in this or another RomCrate)? While it is, its
+/// record is locked; the returned handle keeps it locked for us instead.
+fn claim(path: &Path) -> Option<fs::File> {
+    let f = OpenOptions::new().read(true).append(true).open(path).ok()?;
+    match f.try_lock() {
+        Ok(()) => Some(f),
+        Err(_) => None,
     }
 }
 
 /// Undo a past run.
 pub fn undo(dir: &Path, id: &str) -> anyhow::Result<UndoResult> {
     let path = run_path(dir, id)?;
-    let p = parse(&path).ok_or_else(|| anyhow::anyhow!("that import's record can't be read"))?;
+    let mut f = claim(&path).ok_or_else(|| {
+        anyhow::anyhow!("that import is still running — wait for it to finish, then undo it")
+    })?;
+    let p =
+        parse_file(&mut f).ok_or_else(|| anyhow::anyhow!("that import's record can't be read"))?;
     anyhow::ensure!(!p.run.undone, "this import was already undone");
     let mut r = UndoResult::default();
     if p.open.is_some() {
-        recover_one(&path, &mut r)?;
+        recover_one(&mut f, &mut r)?;
     }
     for op in p.done.iter().rev() {
         put_back(op, &mut r);
     }
-    tidy_dirs(&p.run.dest, &p.done);
-    append(&path, &Line::Undone)?;
+    tidy_dirs(&p.run.dest, &p.made);
+    append(&mut f, &Line::Undone)?;
     Ok(r)
 }
 
 /// Add a line to a finished record. A torn last line (power cut while it was
 /// written) is closed first, so the new line can always be read.
-fn append(path: &Path, l: &Line) -> anyhow::Result<()> {
-    let ends_clean = fs::read(path)?.last().is_none_or(|b| *b == b'\n');
-    let mut f = OpenOptions::new().append(true).open(path)?;
+fn append(f: &mut fs::File, l: &Line) -> anyhow::Result<()> {
+    let len = f.metadata()?.len();
+    let mut last = *b"\n";
+    if len > 0 {
+        f.seek(SeekFrom::Start(len - 1))?;
+        f.read_exact(&mut last)?;
+    }
+    let ends_clean = last[0] == b'\n';
     if !ends_clean {
         f.write_all(b"\n")?;
     }
@@ -347,8 +427,8 @@ fn append(path: &Path, l: &Line) -> anyhow::Result<()> {
 
 /// Roll back the game that was cut off in a run: remove half-written `.part`
 /// files, move back files that were already moved, remove verified copies.
-fn recover_one(path: &Path, r: &mut UndoResult) -> anyhow::Result<Option<String>> {
-    let Some(p) = parse(path) else {
+fn recover_one(f: &mut fs::File, r: &mut UndoResult) -> anyhow::Result<Option<String>> {
+    let Some(p) = parse_file(f) else {
         return Ok(None);
     };
     let Some((game, pairs)) = p.open else {
@@ -390,7 +470,7 @@ fn recover_one(path: &Path, r: &mut UndoResult) -> anyhow::Result<Option<String>
             put_back(&op, r);
         }
     }
-    append(path, &Line::Failed { game: game.clone() })?;
+    append(f, &Line::Failed { game: game.clone() })?;
     Ok(Some(game))
 }
 
@@ -405,8 +485,12 @@ pub fn recover(dir: &Path) -> Vec<(String, UndoResult)> {
         let Ok(path) = run_path(dir, &run.id) else {
             continue;
         };
+        // Still running somewhere: not cut off, leave it alone.
+        let Some(mut f) = claim(&path) else {
+            continue;
+        };
         let mut r = UndoResult::default();
-        if let Ok(Some(game)) = recover_one(&path, &mut r) {
+        if let Ok(Some(game)) = recover_one(&mut f, &mut r) {
             out.push((game, r));
         }
     }

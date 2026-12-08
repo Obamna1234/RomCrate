@@ -209,7 +209,7 @@ fn move_files(
                 }
                 continue;
             }
-            if fs::rename(&p, &dest).is_err() {
+            if crate::paths::rename_new(&p, &dest).is_err() {
                 crate::paths::copy_new_checked(&p, &dest)?;
                 fs::remove_file(&p)?;
             }
@@ -220,28 +220,24 @@ fn move_files(
     Ok(())
 }
 
-/// Empty the downloads folder ("Clear cache") — never the log or kept folders,
-/// which on Windows sit inside it by default.
+/// The folders RomCrate itself makes in its downloads folder. "Clear cache"
+/// removes these and nothing else: if the downloads folder is somewhere you
+/// keep your own files too (say you chose your home folder, and it has a
+/// "Downloads" folder), those are never touched.
+pub const OWN_DOWNLOAD_FOLDERS: &[&str] = &["art", "db", "handheld", "index", "launchbox", "tools"];
+
+/// Empty the downloads folder ("Clear cache") — only RomCrate's own folders in
+/// it; never the log or kept folders, nor anything else.
 pub fn clear_downloads() -> anyhow::Result<()> {
-    clear_dir_except(&cache_dir(), &[log_dir(), keep_dir()])
+    clear_own(&cache_dir())
 }
 
-fn clear_dir_except(dir: &Path, keep: &[PathBuf]) -> anyhow::Result<()> {
-    let Ok(rd) = fs::read_dir(dir) else {
-        return Ok(());
-    };
-    for e in rd.flatten() {
-        let p = e.path();
-        if keep.iter().any(|k| *k == p || k.starts_with(&p)) {
-            if p.is_dir() && !keep.contains(&p) {
-                clear_dir_except(&p, keep)?;
-            }
-            continue;
-        }
-        if e.file_type()?.is_dir() {
+fn clear_own(dir: &Path) -> anyhow::Result<()> {
+    for name in OWN_DOWNLOAD_FOLDERS {
+        let p = dir.join(name);
+        // A real folder only (a link could point at anything).
+        if fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
             fs::remove_dir_all(&p)?;
-        } else {
-            fs::remove_file(&p)?;
         }
     }
     Ok(())
@@ -288,7 +284,15 @@ mod tests {
     fn clear_cache_never_touches_the_log_or_kept_pictures() {
         let t = tempfile::tempdir().unwrap();
         let (cache, log, keep) = windows_like(t.path());
-        clear_dir_except(&cache, &[log.clone(), keep.clone()]).unwrap();
+        // Your own files in the same folder (it might be your Downloads).
+        fs::write(cache.join("my holiday.jpg"), "mine").unwrap();
+        fs::create_dir_all(cache.join("Setups")).unwrap();
+        fs::write(cache.join("Setups/app.exe"), "mine").unwrap();
+        clear_own(&cache).unwrap();
+        assert!(
+            cache.join("my holiday.jpg").exists() && cache.join("Setups/app.exe").exists(),
+            "your files stay"
+        );
         assert!(
             !cache.join("index").exists() && !cache.join("tools").exists(),
             "downloads cleared"
