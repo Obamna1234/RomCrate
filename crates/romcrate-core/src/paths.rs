@@ -104,34 +104,36 @@ pub fn copy_new_checked(src: &Path, dst: &Path) -> anyhow::Result<()> {
 /// anything is there), then drop the old name. Drives without hard links
 /// (FAT32, exFAT) fall back to check-then-rename. Different drives: an error,
 /// so the caller copies instead.
+#[cfg(windows)]
 pub fn rename_new(src: &Path, dst: &Path) -> std::io::Result<()> {
-    #[cfg(windows)]
-    {
-        // Windows has a rename that refuses to replace: use it (no links, so a
-        // file can never end up with two names).
-        use std::os::windows::ffi::OsStrExt;
-        let w = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
-        let (s, d) = (w(src), w(dst));
-        // SAFETY: both NUL-terminated; flags 0 = no replace, no copy across drives.
-        let ok = unsafe {
-            windows_sys::Win32::Storage::FileSystem::MoveFileExW(s.as_ptr(), d.as_ptr(), 0)
-        };
-        return if ok != 0 {
-            Ok(())
-        } else {
-            Err(std::io::Error::last_os_error())
-        };
+    // Windows has a rename that refuses to replace: use it (no links, so a
+    // file can never end up with two names).
+    use std::os::windows::ffi::OsStrExt;
+    let w = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    let (s, d) = (w(src), w(dst));
+    // SAFETY: both NUL-terminated; flags 0 = no replace, no copy across drives.
+    let ok =
+        unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileExW(s.as_ptr(), d.as_ptr(), 0) };
+    if ok != 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
     }
-    #[cfg(not(windows))]
+}
+
+#[cfg(not(windows))]
+pub fn rename_new(src: &Path, dst: &Path) -> std::io::Result<()> {
     match std::fs::hard_link(src, dst) {
         // Unix can always drop the old name (even of an open file).
-        Ok(()) => match std::fs::remove_file(src) {
-            Ok(()) => return Ok(()),
-            Err(e) => {
-                let _ = std::fs::remove_file(dst);
-                return Err(e);
-            }
-        },
+        Ok(()) => {
+            return match std::fs::remove_file(src) {
+                Ok(()) => Ok(()),
+                Err(e) => {
+                    let _ = std::fs::remove_file(dst);
+                    Err(e)
+                }
+            };
+        }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e),
         Err(_) => {}
     }
