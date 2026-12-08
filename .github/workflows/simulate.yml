@@ -104,7 +104,7 @@ jobs:
           git init -q && git add -A
           git -c user.name=simulation -c user.email=simulation@users.noreply.github.com commit -qm "Simulation results ${{ github.run_id }}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/sim-results/cli-${{ matrix.os }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: cli-${{ matrix.os }}
@@ -224,7 +224,7 @@ jobs:
           git init -q && git add -A
           git -c user.name=simulation -c user.email=simulation@users.noreply.github.com commit -qm "Simulation results ${{ github.run_id }}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/sim-results/gui-${{ matrix.os }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: gui-${{ matrix.os }}
