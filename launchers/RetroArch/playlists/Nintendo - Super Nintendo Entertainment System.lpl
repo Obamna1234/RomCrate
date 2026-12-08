@@ -1,0 +1,83 @@
+{
+  "default_core_name": "",
+  "default_core_path": "",
+  "items": [
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "Chrono Trigger (USA)",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/Chrono Trigger (USA).sfc"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "Donkey Kong Country 2 - Diddy's Kong Quest (USA) (En,Fr) (Rev 1)",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/Donkey Kong Country 2 - Diddy's Kong Quest (USA) (En,Fr) (Rev 1).sfc"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "Earthbound",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/Earthbound.sfc"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "Legend of Zelda, The - A Link to the Past (USA)",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/Legend of Zelda, The - A Link to the Past (USA).sfc"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "Street Fighter II Turbo (U) [!]",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/Street Fighter II Turbo (U) [!].smc"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "Subfolder Game (Europe)",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/Europe/Subfolder Game (Europe).sfc"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "Super Mario Kart (USA)",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/Super Mario Kart (USA).zip"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "Super Mario World (USA)",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/Super Mario World (USA).sfc"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Super Nintendo Entertainment System.lpl",
+      "label": "super metroid",
+      "path": "/home/runner/work/_temp/sim/Odin's Portal 2 Emulator ROMs (copy) – test/snes/super metroid.smc"
+    }
+  ],
+  "label_display_mode": 0,
+  "left_thumbnail_mode": 0,
+  "right_thumbnail_mode": 0,
+  "sort_mode": 0,
+  "version": "1.5"
+}
