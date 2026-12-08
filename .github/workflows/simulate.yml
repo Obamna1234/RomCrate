@@ -111,6 +111,89 @@ jobs:
           path: ${{ runner.temp }}/sim
           retention-days: 14
 
+
+  drives:
+    name: USB and network drives (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Build CLI
+        run: cargo build --release -p romcrate-cli
+
+      # Real drives with the system's own drivers. 6 GB, but sparse: nothing
+      # near that is written (the 4 GB check only asks the drive).
+      - name: Make drives (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q dosfstools exfatprogs samba cifs-utils >/dev/null
+          for fs in fat32 exfat; do
+            truncate -s 6G "$RUNNER_TEMP/$fs.img"
+            if [ $fs = fat32 ]; then mkfs.vfat -F 32 -n RCFAT "$RUNNER_TEMP/$fs.img"; else mkfs.exfat -L RCEXFAT "$RUNNER_TEMP/$fs.img"; fi
+            sudo mkdir -p /mnt/$fs
+            sudo mount -o loop,uid=$(id -u),gid=$(id -g),utf8 "$RUNNER_TEMP/$fs.img" /mnt/$fs
+          done
+          # A network share on this machine, reached over SMB (guest, local only).
+          sudo mkdir -p /srv/rcshare && sudo chmod 777 /srv/rcshare
+          printf '[global]\n  map to guest = Bad User\n  server min protocol = SMB2\n  interfaces = lo\n  bind interfaces only = yes\n[rcshare]\n  path = /srv/rcshare\n  guest ok = yes\n  read only = no\n  force user = %s\n' "$(id -un)" | sudo tee /etc/samba/smb.conf >/dev/null
+          sudo systemctl restart smbd
+          sudo mkdir -p /mnt/smb
+          sudo mount -t cifs //127.0.0.1/rcshare /mnt/smb -o guest,uid=$(id -u),gid=$(id -g),vers=3.0
+          mount | grep -E "/mnt/(fat32|exfat|smb)"
+          echo "DRIVES=fat32:/mnt/fat32:--fat32 exfat:/mnt/exfat smb:/mnt/smb" >> "$GITHUB_ENV"
+      - name: Make drives (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil create -size 6g -type SPARSE -fs "MS-DOS FAT32" -volname RCFAT "$RUNNER_TEMP/fat32"
+          hdiutil create -size 6g -type SPARSE -fs ExFAT -volname RCEXFAT "$RUNNER_TEMP/exfat"
+          hdiutil attach "$RUNNER_TEMP/fat32.sparseimage"
+          hdiutil attach "$RUNNER_TEMP/exfat.sparseimage"
+          mount | grep -E "RCFAT|RCEXFAT"
+          # No network share: macOS runners can't turn on file sharing.
+          echo "DRIVES=fat32:/Volumes/RCFAT:--fat32 exfat:/Volumes/RCEXFAT" >> "$GITHUB_ENV"
+      - name: Make drives (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($d in @(@{n='fat32';fs='fat32';l='R'}, @{n='exfat';fs='exfat';l='S'})) {
+            $vhd = Join-Path $env:RUNNER_TEMP "$($d.n).vhdx"
+            @"
+          create vdisk file="$vhd" maximum=6144 type=expandable
+          select vdisk file="$vhd"
+          attach vdisk
+          create partition primary
+          format fs=$($d.fs) quick label=RC$($d.n)
+          assign letter=$($d.l)
+          "@ | Set-Content -Encoding ascii "$env:RUNNER_TEMP\dp.txt"
+            diskpart /s "$env:RUNNER_TEMP\dp.txt"
+          }
+          Get-Volume -DriveLetter R,S | Format-Table DriveLetter,FileSystem,Size
+          # A network share on this machine: used by its \\server\share path and as a mapped drive.
+          New-Item -ItemType Directory -Force C:\rcshare | Out-Null
+          New-SmbShare -Name rcshare -Path C:\rcshare -FullAccess Everyone | Out-Null
+          net use T: \\localhost\rcshare
+          "DRIVES=fat32:R:\:--fat32 exfat:S:\ unc:\\localhost\rcshare mapped:T:\" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Import onto and off each drive
+        run: |
+          set -o pipefail
+          B="$PWD/target/release/romcrate-cli"
+          rc=0
+          for d in $DRIVES; do
+            label="${d%%:*}"; rest="${d#*:}"
+            flag=""; case "$rest" in *:--fat32) flag="--fat32"; rest="${rest%:--fat32}";; esac
+            echo "::group::$label ($rest)"
+            python tools/simulate/check_drives.py "$B" "$RUNNER_TEMP/drv-$label" "$rest" "$label" $flag || rc=1
+            echo "::endgroup::"
+          done
+          exit $rc
   old-linux:
     name: CLI on Ubuntu 20.10 (static build)
     runs-on: ubuntu-22.04

@@ -1153,6 +1153,8 @@ fn finish_plan(
     // Where earlier games in this import will land (lower-case: Windows and
     // macOS treat "Game.nes" and "game.nes" as the same file).
     let mut taken: HashMap<String, PathBuf> = HashMap::new();
+    // Only looked up when a game has a file over 4 GB.
+    let mut limit: Option<Option<u64>> = None;
     for it in items.iter_mut() {
         let Some(sys) = it.system.clone() else {
             continue;
@@ -1164,6 +1166,15 @@ fn finish_plan(
         }
         if it.state == ItemState::Ready {
             keep_apart(dest, it, &mut taken);
+        }
+        if it.state == ItemState::Ready && biggest_file(it) > FAT32_MAX {
+            if let Some(max) = *limit.get_or_insert_with(|| size_limit(dest)) {
+                it.state = ItemState::Skipped(format!(
+                    "Too big for this drive: a file is {}, and the drive's format (FAT32) can't hold files over {}. Reformat the drive as exFAT, or compress the game to CHD first.",
+                    crate::archive::human(biggest_file(it)),
+                    crate::archive::human(max)
+                ));
+            }
         }
         if it.state == ItemState::Ready {
             let same = mode == Mode::Move
@@ -1330,6 +1341,61 @@ fn keep_apart(dest: &Path, it: &mut ImportItem, taken: &mut HashMap<String, Path
         for p in targets(dest, it) {
             taken.insert(key(&p), it.files[0].clone());
         }
+    }
+}
+
+/// The biggest file FAT32 (most USB sticks and many SD cards) can hold.
+const FAT32_MAX: u64 = (1 << 32) - 1;
+
+fn biggest_file(it: &ImportItem) -> u64 {
+    it.files
+        .iter()
+        .filter_map(|f| fs::metadata(f).ok())
+        .map(|m| m.len())
+        .max()
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_LIMIT: std::cell::Cell<Option<Option<u64>>> = const { std::cell::Cell::new(None) };
+}
+
+/// The largest file the drive holding `dest` can store, if it has a limit
+/// (FAT32: just under 4 GB). Asks the drive directly: a temporary empty file is
+/// stretched to 4 GB (no data written) and removed at once; FAT32 refuses.
+fn size_limit(dest: &Path) -> Option<u64> {
+    #[cfg(test)]
+    if let Some(l) = TEST_LIMIT.with(|c| c.get()) {
+        return l;
+    }
+    let dir = dest.ancestors().find(|p| p.is_dir())?;
+    let probe = dir.join(format!(".romcrate-size-check-{}", std::process::id()));
+    let f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .ok()?;
+    let r = f.set_len(FAT32_MAX + 1);
+    drop(f);
+    let _ = fs::remove_file(&probe);
+    match r {
+        Ok(()) => None,
+        Err(e) => says_too_large(&e, fs4::available_space(dir).ok()).then_some(FAT32_MAX),
+    }
+}
+
+/// Does this error mean "the drive's format can't hold a file this big"?
+fn says_too_large(e: &std::io::Error, free: Option<u64>) -> bool {
+    if e.kind() == std::io::ErrorKind::FileTooLarge {
+        return true;
+    }
+    match e.raw_os_error() {
+        Some(27) if cfg!(unix) => true,     // EFBIG
+        Some(223) if cfg!(windows) => true, // ERROR_FILE_TOO_LARGE
+        // Windows' FAT32 says "disk full" — believable only with plenty free.
+        Some(112) if cfg!(windows) => free.is_some_and(|f| f > FAT32_MAX + (1 << 30)),
+        _ => false,
     }
 }
 
@@ -2260,6 +2326,67 @@ mod tests {
         let id = runs[0].id.clone();
         crate::importlog::undo(&log, &id).unwrap();
         assert_eq!(snapshot(&src), before);
+    }
+
+    #[test]
+    fn a_game_too_big_for_a_fat32_drive_is_flagged_in_the_preview() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest) = (t.path().join("in"), t.path().join("ROMs"));
+        write(&src.join("Small.nes"), b"NES\x1a small");
+        write(&src.join("Huge.nes"), b"NES\x1a huge");
+        // Over 4 GB without writing it: a sparse file.
+        fs::OpenOptions::new()
+            .write(true)
+            .open(src.join("Huge.nes"))
+            .unwrap()
+            .set_len(FAT32_MAX + 2)
+            .unwrap();
+        let state =
+            |p: &ImportPlan, n: &str| p.items.iter().find(|i| i.name == n).unwrap().state.clone();
+        TEST_LIMIT.with(|c| c.set(Some(Some(FAT32_MAX))));
+        let p = plan_of(&src, &dest, Mode::Copy);
+        TEST_LIMIT.with(|c| c.set(None));
+        assert_eq!(state(&p, "Small.nes"), ItemState::Ready);
+        match state(&p, "Huge.nes") {
+            ItemState::Skipped(why) => {
+                assert!(why.contains("FAT32") && why.contains("exFAT"), "{why}")
+            }
+            s => panic!("{s:?}"),
+        }
+        assert!(p.needed_bytes < 1 << 20, "the huge game isn't counted");
+        // A drive without the limit takes it.
+        TEST_LIMIT.with(|c| c.set(Some(None)));
+        let p = plan_of(&src, &dest, Mode::Copy);
+        TEST_LIMIT.with(|c| c.set(None));
+        assert_eq!(state(&p, "Huge.nes"), ItemState::Ready);
+    }
+
+    #[test]
+    fn only_a_too_large_answer_counts_as_the_fat32_limit() {
+        use std::io::{Error, ErrorKind};
+        assert!(says_too_large(&Error::from(ErrorKind::FileTooLarge), None));
+        assert!(!says_too_large(
+            &Error::from(ErrorKind::PermissionDenied),
+            None
+        ));
+        assert!(!says_too_large(
+            &Error::from(ErrorKind::StorageFull),
+            Some(1 << 40)
+        ));
+        #[cfg(unix)]
+        assert!(says_too_large(&Error::from_raw_os_error(27), None));
+        #[cfg(windows)]
+        {
+            assert!(says_too_large(&Error::from_raw_os_error(223), None));
+            assert!(says_too_large(
+                &Error::from_raw_os_error(112),
+                Some(1 << 40)
+            ));
+            assert!(!says_too_large(
+                &Error::from_raw_os_error(112),
+                Some(1 << 30)
+            ));
+        }
     }
 
     #[test]
