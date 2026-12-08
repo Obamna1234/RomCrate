@@ -1,0 +1,51 @@
+{
+  "default_core_name": "",
+  "default_core_path": "",
+  "items": [
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Sony - PlayStation.lpl",
+      "label": "Crash Bandicoot (USA)",
+      "path": "\\\\?\\D:\\a\\_temp\\sim\\Odin's Portal 2 Emulator ROMs (copy) – test\\psx\\Crash Bandicoot (USA).chd"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Sony - PlayStation.lpl",
+      "label": "Final Fantasy VII (USA)",
+      "path": "\\\\?\\D:\\a\\_temp\\sim\\Odin's Portal 2 Emulator ROMs (copy) – test\\psx\\Final Fantasy VII (USA).m3u"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Sony - PlayStation.lpl",
+      "label": "Metal Gear Solid (USA) (Disc 1)",
+      "path": "\\\\?\\D:\\a\\_temp\\sim\\Odin's Portal 2 Emulator ROMs (copy) – test\\psx\\Metal Gear Solid (USA) (Disc 1).cue"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Sony - PlayStation.lpl",
+      "label": "Spyro the Dragon (USA)",
+      "path": "\\\\?\\D:\\a\\_temp\\sim\\Odin's Portal 2 Emulator ROMs (copy) – test\\psx\\Spyro the Dragon (USA).chd"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Sony - PlayStation.lpl",
+      "label": "Tony Hawk's Pro Skater 2 (USA)",
+      "path": "\\\\?\\D:\\a\\_temp\\sim\\Odin's Portal 2 Emulator ROMs (copy) – test\\psx\\Tony Hawk's Pro Skater 2 (USA).chd"
+    }
+  ],
+  "label_display_mode": 0,
+  "left_thumbnail_mode": 0,
+  "right_thumbnail_mode": 0,
+  "sort_mode": 0,
+  "version": "1.5"
+}
