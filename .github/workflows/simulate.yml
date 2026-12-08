@@ -52,6 +52,27 @@ jobs:
       - name: Check results
         if: always()
         run: python tools/simulate/check.py "$RUNNER_TEMP/sim" | tee "$RUNNER_TEMP/sim/out/5-check.log"
+      - name: Each launcher finds what was written (its own rules)
+        if: always()
+        run: |
+          set -o pipefail
+          B="$PWD/target/release/romcrate-cli"
+          S="$RUNNER_TEMP/sim"; R="$S/$ROMS_NAME"; O="$S/out"; L="$S/launchers"
+          mkdir -p "$L"
+          # A game in a subfolder too (made-up file; Pegasus and ES-DE must keep the subfolder).
+          mkdir -p "$R/snes/Europe" && cp "$(ls "$R"/snes/*.sfc | head -1)" "$R/snes/Europe/Subfolder Game (Europe).sfc"
+          rc=0
+          $B scrape --roms "$R" --launcher pegasus --pegasus-on android --systems snes >/dev/null 2>&1 || true
+          python tools/simulate/check_launchers.py pegasus "$R" 2>&1 | tee "$O/10-launcher-pegasus.log" || rc=1
+          python tools/simulate/check_launchers.py es-de "$R" "$S/ES-DE" 2>&1 | tee "$O/10-launcher-esde.log" || rc=1
+          cp -R "$R" "$L/es-roms"
+          $B scrape --roms "$L/es-roms" --launcher emulation-station --systems snes,gba,psx 2>&1 | tail -3
+          python tools/simulate/check_launchers.py emulation-station "$L/es-roms" 2>&1 | tee "$O/10-launcher-es.log" || rc=1
+          $B scrape --roms "$R" --launcher retro-arch --folder "$L/RetroArch" --systems snes,gba,psx 2>&1 | tail -3
+          python tools/simulate/check_launchers.py retro-arch "$L/RetroArch" 2>&1 | tee "$O/10-launcher-retroarch.log" || rc=1
+          $B scrape --roms "$R" --launcher launch-box --folder "$L/LaunchBox" --systems snes,gba,psx 2>&1 | tail -3
+          python tools/simulate/check_launchers.py launch-box "$L/LaunchBox" 2>&1 | tee "$O/10-launcher-launchbox.log" || rc=1
+          exit $rc
       - name: Get Android's USB tool from Google (checksum-verified) and run it
         if: always()
         run: |
@@ -134,6 +155,7 @@ jobs:
       - name: Make drives (Linux)
         if: runner.os == 'Linux'
         run: |
+          sudo apt-get update -q >/dev/null
           sudo apt-get install -y -q dosfstools exfatprogs samba cifs-utils >/dev/null
           for fs in fat32 exfat; do
             truncate -s 6G "$RUNNER_TEMP/$fs.img"

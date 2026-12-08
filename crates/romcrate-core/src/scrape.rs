@@ -347,9 +347,10 @@ pub async fn run(
                     );
                     Arc::new(SystemArt::from_names(BTreeMap::new()))
                 } else {
-                    log(&emit, "error", format!("{}: couldn't load the artwork list ({e}). Check your internet connection.", ss.system_name));
-                    summary.failed += ss.games.len();
-                    continue;
+                    // The game list and launch lines are still written; only the
+                    // pictures wait for the next run.
+                    log(&emit, "error", format!("{}: couldn't load the artwork list ({e}). The game list and launch lines are still written; run again later for the pictures.", ss.system_name));
+                    Arc::new(SystemArt::from_names(BTreeMap::new()))
                 }
             }
         };

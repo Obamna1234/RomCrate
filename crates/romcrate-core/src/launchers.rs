@@ -263,9 +263,12 @@ pub fn art_targets(
                 Video => "video",
                 Mix | Manual => return vec![],
             };
+            // Pegasus finds media/<the game's subfolder>/<file name>/ (its
+            // MediaProvider: the media path minus "/media" = the game's path
+            // without extension), so a game in a subfolder keeps it.
             vec![join_safe(
                 &ss.path,
-                &["media", stem, &format!("{asset}.{ext}")],
+                &["media", &rel_dir(game), stem, &format!("{asset}.{ext}")],
             )]
         }
         LauncherKind::PegasusSkraper => {
@@ -352,8 +355,9 @@ pub fn art_targets(
                 ],
             )];
             // Playlists made by RetroArch's own scanner use the database name as label.
-            if let Some(m) = matched_name {
-                if m != stem {
+            // (RetroArch cleans those labels the same way, so "&" becomes "_" too.)
+            if let Some(m) = matched_name.map(libretro_sanitize) {
+                if m != libretro_sanitize(stem) {
                     v.push(join_safe(
                         root,
                         &["thumbnails", sys.libretro, dir, &format!("{m}.png")],
@@ -955,6 +959,70 @@ mod tests {
     use crate::scan::scan_system_folder;
     use crate::systems::by_id;
     use std::fs;
+
+    #[test]
+    fn pegasus_media_for_a_game_in_a_subfolder_is_where_pegasus_looks() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("snes");
+        fs::create_dir_all(dir.join("Europe")).unwrap();
+        fs::write(dir.join("Europe/Game (Europe).sfc"), b"x").unwrap();
+        fs::write(dir.join("Top (USA).sfc"), b"x").unwrap();
+        let sys = by_id("snes").unwrap();
+        let ss = scan_system_folder(sys, &dir);
+        let at = |stem: &str| {
+            let g = ss.games.iter().find(|g| g.stem == stem).unwrap();
+            art_targets(
+                LauncherKind::Pegasus,
+                None,
+                sys,
+                &ss,
+                g,
+                Boxart,
+                None,
+                &[Boxart],
+            )[0]
+            .strip_prefix(&dir)
+            .unwrap()
+            .to_path_buf()
+        };
+        // Pegasus: <metadata dir>/media/X/... belongs to the game whose path
+        // without extension is <metadata dir>/X.
+        assert_eq!(
+            at("Game (Europe)"),
+            Path::new("media/Europe/Game (Europe)/boxFront.png")
+        );
+        assert_eq!(at("Top (USA)"), Path::new("media/Top (USA)/boxFront.png"));
+    }
+
+    #[test]
+    fn retroarch_database_names_are_cleaned_like_retroarch_does() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("gba");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("mlss.gba"), b"x").unwrap();
+        let sys = by_id("gba").unwrap();
+        let ss = scan_system_folder(sys, &dir);
+        let ra = t.path().join("RetroArch");
+        let v = art_targets(
+            LauncherKind::RetroArch,
+            Some(&ra),
+            sys,
+            &ss,
+            &ss.games[0],
+            Boxart,
+            Some("Mario & Luigi - Superstar Saga (USA)"),
+            &[Boxart],
+        );
+        let names: Vec<String> = v
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        // RetroArch (gfx_thumbnail.c) turns & * / : ` " < > ? \ | into _.
+        assert_eq!(
+            names,
+            ["mlss.png", "Mario _ Luigi - Superstar Saga (USA).png"]
+        );
+    }
 
     #[test]
     fn gamelist_merge_preserves_existing() {
