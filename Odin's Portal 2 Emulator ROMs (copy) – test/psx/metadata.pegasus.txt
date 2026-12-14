@@ -1,0 +1,88 @@
+# Created by RomCrate. Edit freely — RomCrate never overwrites this file.
+collection: PlayStation
+shortname: psx
+extensions: ccd, chd, cue, ecm, img, iso, m3u, mds, pbp
+# Launch line for RetroArch (Play Store) · SwanStation core — NOT tested on a device yet. Remove the '# ' in front of
+# the lines below to try it, and please report whether it works.
+# launch: am start
+#   -n com.retroarch/.browser.retroactivity.RetroActivityFuture
+#   -e ROM "{file.path}"
+#   -e LIBRETRO /data/data/com.retroarch/cores/swanstation_libretro_android.so
+#   -e CONFIGFILE /storage/emulated/0/Android/data/com.retroarch/files/retroarch.cfg
+#   -e IME com.android.inputmethod.latin/.LatinIME
+#   -e DATADIR /data/data/com.retroarch
+#   -e SDCARD /storage/emulated/0
+#   -e EXTERNAL /storage/emulated/0/Android/data/com.retroarch/files
+# Note: Install the 'Sony - PlayStation (SwanStation)' core first (RetroArch → Online Updater → Core Downloader). This is for RetroArch from the Play Store; the 64-bit build from retroarch.com uses 'com.retroarch.aarch64'.
+
+game: Crash Bandicoot
+file: Crash Bandicoot (USA).chd
+developer: Naughty Dog
+publisher: Sony Computer Entertainment
+genre: Action, Platform
+players: 1
+release: 1996-08-31
+rating: 85%
+description:
+  Crash Bandicoot is a platform game in which an escaped experiment sets out to rescue his girlfriend Tawna and stop Doctor Neo Cortex from turning the islands' animals into an army. The adventure spans thirty-two levels, moving between jungle paths, ancient ruins, hazardous machinery and Cortex's stronghold.
+  .
+  Most stages follow Crash from behind as he runs into the screen, but others use a side view or send him fleeing toward the camera from a rolling boulder. Crash jumps over gaps, bounces on enemies and spins to knock opponents away. Boar-riding stages replace his usual movement with a fast obstacle course.
+  .
+  Crates are both obstacles and rewards. Breaking them reveals Wumpa Fruit, extra lives, protective Aku Aku masks and bonus tokens; collecting one hundred fruit earns a life, while three masks grant temporary protection from minor hazards. TNT crates demand a different approach, and checkpoint crates establish a restart position within the current stage. Three matching character tokens lead to a bonus round, where falling does not cost a life.
+  .
+  Gems reward completing a level without losing a life and breaking every crate, encouraging careful exploration and return visits. Colored gems and keys open previously inaccessible routes and secret areas. Progress can be recorded by memory card or password at designated opportunities, including Tawna's bonus rounds and the award of gems or keys; checkpoints alone do not save a completed adventure.
+
+game: Final Fantasy VII
+file: Final Fantasy VII (USA).m3u
+developer: Square
+publisher: Sony Computer Entertainment Europe
+genre: Role-Playing
+players: 1
+release: 1997-01-31
+rating: 92%
+description:
+  Mako—the discovery of this natural resource drawn directly from the planet’s life force marked the dawn of a new era, and now the energy sustains the lives of people across the world. However, the Shinra Company has monopolized Mako production, and in doing so established a powerful hegemony--its influence reaching the far corners of the globe.
+  .
+  Cloud, a former member of Shinra's military organization, SOLDIER, joins the anti-Shinra resistance group AVALANCHE, despite caring little for their motives. During one of the group’s attempts to stop the company, they learn of the return of Sephiroth, Cloud’s nemesis, and that with his reemergence, the planet is in greater danger than anyone had expected. With the fate of the world riding on their success, Cloud and his allies set out to quell this deadly threat.
+  .
+  Experience the game that popularized the JRPG in the West and propelled Final Fantasy to become the quintessential RPG franchise across the globe and in the video game history.
+
+game: Metal Gear Solid
+file: Metal Gear Solid (USA) (Disc 1).cue
+developer: Konami Computer Entertainment Japan
+publisher: Konami
+genre: Shooter, Stealth
+players: 1
+release: 1998-09-03
+rating: 94%
+description:
+  Metal Gear Solid is a stealth action adventure following Solid Snake, a retired operative sent alone into the nuclear weapons disposal facility on Alaska's Shadow Moses Island. The renegade FOXHOUND unit has seized the base and threatens a nuclear strike. Snake must rescue the DARPA chief and the president of ArmsTech, determine the terrorists' launch capability and stop them.
+  .
+  Players explore a three-dimensional base mainly from an overhead perspective, observing patrols and avoiding guards and surveillance cameras. Snake can flatten himself against walls, crawl through ducts, hide in cardboard boxes and use sounds to distract enemies. The radar normally shows nearby threats and their fields of vision. Being discovered triggers an alert and reinforcements; breaking contact and remaining hidden allows the search to subside. Higher difficulty settings can remove the radar.
+  .
+  Weapons, ammunition, key cards and specialized equipment open routes and provide ways through hazards, puzzles and boss encounters. Armed and unarmed combat is available, but direct fights against groups can quickly become dangerous. In-engine cinematics and voiced Codec conversations develop the story, while radio contacts supply tactical advice. Calling Mei Ling saves progress at the nearest continue point.
+  .
+  The original game also includes VR training exercises. One puzzle refers to a Codec screenshot on the back of the game's case: Meryl's frequency is 140.15.
+
+game: Spyro the Dragon
+file: Spyro the Dragon (USA).chd
+developer: Insomniac Games
+publisher: Sony Computer Entertainment
+genre: Action, Platform
+players: 1
+release: 1998-09-10
+rating: 85%
+description:
+  He's cute. He's purple. A nasty burp could send those in his vicinity to the burn unit. Allow us to introduce you to Spyro the Dragon. In his debut adventure, Spyro must free his fellow fire-breathers from their crystalline prisons that are located across six worlds. He'll have to run, jump, glide, walk, roll, and fly his way through each of the 35 levels. And when things get physical, he can use a number of attacks on enemies, including fireballs, charge attacks, and superflames.
+
+game: Tony Hawk's Pro Skater 2
+file: Tony Hawk's Pro Skater 2 (USA).chd
+developer: Neversoft Entertainment
+publisher: Activision
+genre: Sports
+players: 2
+release: 2000-09-02
+rating: 90%
+description:
+  Tony Hawk's Pro Skater 2 features the series' trademark open-ended gameplay, in which the player (playing as a professional skateboarder) completes a number of tasks which result in cash rewards. With money gained, the player can then purchase skill improvements and better skateboards. THPS2 was also the first game in the series to introduce the manual, a skateboarding trick where the performer balances on two wheels. This enables players to string together trick combos. The game also introduced the Noseslide, Tailslide, Bluntslide, Nosebluntside, Feeble, and Overcrook grinds. It was also the first of the Pro Skater games to feature Create-a-Skater and Park Editor features, now staples in the series.
+

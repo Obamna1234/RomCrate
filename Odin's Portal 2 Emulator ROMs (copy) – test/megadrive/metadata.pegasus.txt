@@ -1,0 +1,57 @@
+# Created by RomCrate. Edit freely — RomCrate never overwrites this file.
+collection: Mega Drive / Genesis
+shortname: megadrive
+extensions: 68k, 7z, bin, gen, md, sgd, smd, zip
+# Add how Pegasus should start these games, for example:
+# launch: retroarch -L "/path/to/core" "{file.path}"
+
+game: Gunstar Heroes
+file: Gunstar Heroes (USA).md
+developer: Treasure
+publisher: Sega of America
+genre: Platform, Shooter
+players: 2
+release: 1993-09-09
+rating: 88%
+description:
+  Gunstar Heroes is a run-and-gun platform game in which brothers Red and Blue fight an empire threatening Gunstar 9. It can be played alone or by two partners, combining rapid shooting with jumping, close-range attacks and battles against large mechanical bosses.
+  .
+  The weapon system uses four basic types: a rapid plasma shot, piercing lightning, homing projectiles and a short-range flame. Two weapons can be carried together and combined into a different attack, with duplicate types also producing combinations. Choosing between spread, tracking, range and concentrated fire changes how the heroes handle enemies and bosses. Before play, each player chooses between moving while shooting and standing still to aim.
+  .
+  The brothers can slide, hang from ledges and grab and throw enemies. Partners can also throw each other without causing damage. The first four stages can be tackled in any order, followed by later confrontations. Their set pieces include a fast minecart journey, fighting along walls and a board-game challenge, alongside bosses whose forms and attack patterns change during battle.
+  .
+  Vitality measures each hero's remaining health, replenished by pickups. In cooperative play, a defeated player can return by taking half of the surviving partner's health. Continues allow another attempt after defeat.
+
+game: Sonic the Hedgehog 2
+file: Sonic The Hedgehog 2 (World) (Rev A).md
+developer: Sonic Team
+publisher: Sega of America
+genre: Platform
+players: 2
+release: 1992-11-21
+rating: 91%
+description:
+  Sonic the Hedgehog 2 is a side-scrolling platform game in which Sonic and his new companion, Miles "Tails" Prower, race to stop Dr. Robotnik from imprisoning animals in robots and completing his Death Egg space station. Sonic can travel with Tails or either character can tackle the adventure alone; a second player can control Tails alongside Sonic in the main game.
+  .
+  The stages combine fast slopes, loops and corkscrews with platform jumps, springs, bumpers, hidden routes and enemy machines. Jumping or rolling turns the hero into a spinning attack, while the new Spin Dash builds speed from a standstill. Power Sneakers temporarily increase speed, and shields and invincibility provide protection.
+  .
+  Golden rings protect against most enemy hits, but taking damage scatters them; being hit without any rings costs a life. Reaching a checkpoint with at least fifty rings opens a half-pipe Special Stage, where collecting enough rings while avoiding bombs earns one of seven Chaos Emeralds. Boss encounters pit the heroes against Robotnik's machinery.
+  .
+  A separate split-screen mode lets two players compete through selected zones and a Special Stage. The zone contests compare completion time, score, rings and item collection, so reaching the finish first is only one part of winning.
+
+game: Streets of Rage 2
+file: Streets of Rage 2 (USA).md
+developer: Ancient
+publisher: Sega of America
+genre: Beat 'em Up
+players: 2
+release: 1993-01-13
+rating: 92%
+description:
+  Original rumblers Axel and Blaze slam the asphalt with bigger, better, totally devastating attacks! Skull-crushing ex-wrestler Max Thunder joins up with earth-shattering body slams and spinning fist attacks. New thrasher Skate slices punks with high speed in-line skate attacks and spinning jump kicks.
+  .
+  Go maniac with jaw-shattering, bone-busting punches, head-cracking jump kicks and secret weapons. Gangs of dirt bikers dive into you from every side. Smash 'em with a pipe as they speed by.
+  .
+  - 16 gigantic megs of compound fractures! All new moves, and more of 'em!
+  - Bust knuckles with a friend in an all-new 2-player head-to-head mode!
+

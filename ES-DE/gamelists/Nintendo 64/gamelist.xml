@@ -1,0 +1,67 @@
+<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./GoldenEye 007 (USA).n64</path>
+		<name>GoldenEye 007</name>
+		<desc>The name is Bond. James Bond. The famous hero of Ian Fleming&apos;s novels returns in this first-person shooter, which is based on the movie of the same name. Agent 007 and his friend Alec Trevalyan (a.k.a. Agent 006) were sent to the Soviet Union on a secret mission. But everything goes wrong, James Bond barely escapes, and his friend is presumed dead.
+
+Ten years later, a mysterious organization named &quot;Janus&quot; appeared. Commanding a new satellite called &quot;GoldenEye&quot;, the organization attempts to steal money electronically from banks, deleting all evidence of transfer. It&apos;s up to our Agent 007 to venture to the Soviet Union once again and to put an end to Janus&apos; ambitions.
+
+In this 3D action game, the player controls James Bond from a first-person perspective, using a variety of weapons (from knuckles to grenade launcher) to eliminate his foes. However, many parts require the player to be careful, to stay unnoticed, or to snipe guards from distance, since they will react to his presence and alarm their comrades. The game is divided into missions, and in most of them Bond will have to perform other tasks besides killing his enemies: disarm bombs, take pictures of important evidence, or avoid killing scientists. The game features a multiplayer mode with a variety of options and three difficulty levels. Higher difficulty means, besides having to deal with tougher enemies, additional objectives needed to be fulfilled in order to successfully complete the level.</desc>
+		<releasedate>19970823T000000</releasedate>
+		<developer>Rare</developer>
+		<publisher>Nintendo</publisher>
+		<genre>Shooter, Stealth</genre>
+		<players>4</players>
+		<rating>0.90</rating>
+	</game>
+	<game>
+		<path>./Mario Kart 64 (U) [!].v64</path>
+		<name>Mario Kart 64</name>
+		<desc>Mario Kart 64 is a kart racing game featuring eight characters from the Mario series, including Mario, Princess Peach, Yoshi, Donkey Kong and Bowser. Four cups each contain four racing courses, ranging from the broad bends of the Mushroom Cup to the more demanding Special Cup. Track hazards include traffic on Toad&apos;s Turnpike, falling boulders on Choco Mountain, icy surfaces at Sherbet Land and the lava-filled surroundings of Bowser&apos;s Castle.
+
+Item boxes give racers weapons and defensive aids: shells strike opponents, bananas make them skid, lightning shrinks rivals, and a Super Star provides a powerful temporary advantage. Learning to power-slide and release a Mini-Turbo helps maintain speed through corners. Characters have different acceleration, handling and weight characteristics; light drivers can be knocked aside by heavier karts. The 50cc, 100cc and 150cc engine classes progressively increase speed and difficulty, and players can change between two camera distances.
+
+In Mario Grand Prix, one or two people compete in an eight-kart field, earning points over four races for a cup trophy. Split-screen VS races allow two to four people to choose individual tracks. Battle mode uses four dedicated arenas, where each player&apos;s three balloons serve as lives and the last surviving kart wins. Time Trials replaces combat with solo attempts to set the fastest three-lap time, including a ghost that repeats a recorded run. The combination of racing cups, local competition, balloon battles and time chasing provides different ways to use the same driving skills.</desc>
+		<releasedate>19961214T000000</releasedate>
+		<developer>Nintendo EAD</developer>
+		<publisher>Nintendo</publisher>
+		<genre>Racing</genre>
+		<players>4</players>
+		<rating>0.91</rating>
+	</game>
+	<game>
+		<path>./Legend of Zelda, The - Ocarina of Time (USA) (Rev 2).z64</path>
+		<name>The Legend of Zelda: Ocarina of Time</name>
+		<desc>The Legend of Zelda: Ocarina of Time is a three-dimensional action-adventure in which Link tries to stop Ganondorf from claiming the Triforce and ruling Hyrule. Guided by the fairy Navi, he explores settlements, the volcanic region of Death Mountain, Zora&apos;s Domain and a succession of dungeons filled with enemies, puzzles and bosses.
+
+Link fights with a sword and shield, dodges attacks and uses equipment such as bombs, a bow and a hookshot to overcome enemies and obstacles. Finding new tools opens routes that were previously inaccessible. Hearts measure health, while some attacks and spells consume a separate magic supply. Optional tasks and exploration provide additional equipment and improvements.
+
+The adventure spans Link&apos;s childhood and adulthood. Each age has different abilities and usable items, and changes made in one period can matter in the other. Learning and playing melodies on an ocarina solves puzzles and provides ways to travel around the world.
+
+Most movement and combat use a third-person view. Z-targeting keeps Link facing a chosen enemy or object, making attacks, evasive movement and interactions easier to manage. A first-person view is available for looking around, and actions such as talking, opening doors and handling objects depend on the situation. Three separate save files retain acquired items, health improvements and completed dungeons.</desc>
+		<releasedate>19981121T000000</releasedate>
+		<developer>Nintendo EAD</developer>
+		<publisher>Nintendo</publisher>
+		<genre>Action, Adventure</genre>
+		<players>1</players>
+		<rating>0.95</rating>
+	</game>
+	<game>
+		<path>./Super Mario 64 (USA).z64</path>
+		<name>Super Mario 64</name>
+		<desc>Mario is invited to Peach&apos;s castle, but when he arrives Peach is nowhere to be seen. He soon learns from Toad that Bowser has once again kidnapped her. The Koopa King has also put a spell on her castle, imprisoning her subjects. So it is up to Mario to break the spell and rescue Peach.
+
+Super Mario 64 is the first Mario game done entirely with 3D graphics. The core gameplay is similar to previous platform installments, focusing on jumping, avoiding obstacles and defeating enemies. Levels can be explored without time limits. Stars must be collected in order to unlock new areas, eventually gaining access to various parts of Bowser&apos;s castle. Defeating Bowser on each floor procures keys necessary to unlock big doors and enter other floors, which contain more areas.
+
+Mario has more moves at his disposal in this installment. Besides running and jumping, he can now walk, crouch, crawl, climb, and punch enemies. Double and triple jumps, long jumps, wall jumps and backflips can be executed as well. Swimming underwater now depletes Mario&apos;s oxygen level. Items must be picked up and carried in some instances in order to solve puzzles.
+
+Power-ups include the Wing Cap, which allows Mario to fly; the Metal Cap, which protects him from damage (including environmental hazards such as poisonous gas); and the Vanish Cap, which makes Mario ethereal, allowing him to walk through certain obstacles (such as wire mesh). Mario can also enter cannons and be shot from them; combining this with the flying ability grants access to high areas.</desc>
+		<releasedate>19960623T000000</releasedate>
+		<developer>Nintendo EAD</developer>
+		<publisher>Nintendo</publisher>
+		<genre>Action, Platform</genre>
+		<players>1</players>
+		<rating>0.94</rating>
+	</game>
+</gameList>

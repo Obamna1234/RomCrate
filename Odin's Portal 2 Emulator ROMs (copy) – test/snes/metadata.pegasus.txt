@@ -1,0 +1,149 @@
+# Created by RomCrate. Edit freely — RomCrate never overwrites this file.
+collection: Super Nintendo / Super Famicom
+shortname: snes
+extensions: 7z, bs, fig, sfc, smc, swc, zip
+# Launch line for RetroArch (Play Store) · Snes9x core — NOT tested on a device yet. Remove the '# ' in front of
+# the lines below to try it, and please report whether it works.
+# launch: am start
+#   -n com.retroarch/.browser.retroactivity.RetroActivityFuture
+#   -e ROM "{file.path}"
+#   -e LIBRETRO /data/data/com.retroarch/cores/snes9x_libretro_android.so
+#   -e CONFIGFILE /storage/emulated/0/Android/data/com.retroarch/files/retroarch.cfg
+#   -e IME com.android.inputmethod.latin/.LatinIME
+#   -e DATADIR /data/data/com.retroarch
+#   -e SDCARD /storage/emulated/0
+#   -e EXTERNAL /storage/emulated/0/Android/data/com.retroarch/files
+# Note: Install the 'Nintendo - SNES / SFC (Snes9x - Current)' core first (RetroArch → Online Updater → Core Downloader). This is for RetroArch from the Play Store; the 64-bit build from retroarch.com uses 'com.retroarch.aarch64'.
+
+game: Chrono Trigger
+file: Chrono Trigger (USA).sfc
+developer: Square
+publisher: Squaresoft
+genre: Role-Playing
+players: 1
+release: 1995-03-11
+rating: 95%
+description:
+  Chrono Trigger is a role-playing adventure about a group of companions who travel through time to prevent a catastrophe. At the Millennial Fair, a demonstration of Lucca's teleporter sends Marle through a mysterious portal, and Crono follows her into the past. Their attempt to return home develops into a journey across prehistory, medieval kingdoms and a ruined future as they uncover the threat posed by Lavos.
+  .
+  The player explores an overhead world of towns, forests and dungeons, talks to inhabitants, finds equipment and recruits allies from different eras. A party of up to three characters fights on the field where encounters occur, with many enemies visible before combat. Each combatant acts when a time gauge fills. Active mode keeps the pressure on while commands are chosen, while Wait mode pauses the action during certain command selections. Weapons, restorative items and special skills called Techs provide different ways to attack, heal or support the group.
+  .
+  Techs consume magic points, and compatible characters can combine their abilities into Double and Triple Techs. Some attacks affect enemies in a line or around a target, making their positions important. Battles build experience and unlock further skills, while equipment and party selection shape the available strategies. Time gates and a time machine connect the eras, and actions in one period can change another. Optional quests and multiple endings extend the main journey; New Game Plus allows another playthrough with developed characters and much of their equipment retained.
+
+game: Donkey Kong Country 2: Diddy's Kong Quest
+file: Donkey Kong Country 2 - Diddy's Kong Quest (USA) (En,Fr) (Rev 1).sfc
+developer: Rare
+publisher: Nintendo
+genre: Platform
+players: 2
+release: 1995-11-21
+rating: 92%
+description:
+  Donkey Kong Country 2: Diddy's Kong Quest is a side-scrolling platform adventure starring Diddy Kong and his girlfriend, Dixie. Kaptain K. Rool has kidnapped Donkey Kong, so the pair travel to the pirates' home on Crocodile Isle to rescue him. The island's pre-rendered scenery ranges from wrecked ships and lava caverns to swamps, haunted woods and a dangerous amusement park.
+  .
+  Diddy attacks with a cartwheel, while Dixie can spin her ponytail to slow her descent and cross longer gaps. Both can run, jump, swim, climb and throw barrels. When together, they can carry and throw one another to reach high ledges or attack enemies. DK barrels restore a missing partner, and star barrels mark checkpoints. Animal friends add abilities such as charging through obstacles, swimming, flying and making temporary web platforms.
+  .
+  Exploration uncovers bonus challenges that award Kremkoins, which pay for access to the Lost World. Hidden DK coins provide another collection goal, while Banana Coins buy help from the Kong family, including hints, travel and saving progress at Wrinkly's Kong Kollege. Bananas, KONG letters and balloons supply extra lives.
+  .
+  One player can control and switch between both heroes. In Two-Player Team mode, players take turns controlling their assigned Kong; Two-Player Contest instead has them compete over level completion and time.
+
+game: EarthBound
+file: Earthbound.sfc
+developer: HAL Laboratory
+publisher: Nintendo
+genre: Role-Playing
+players: 1
+release: 1994-08-27
+rating: 92%
+description:
+  In the year 199X, in the village of Onett, on the continent of Eagleland...
+  .
+  Young Ness was asleep one night when a loud crashing noise awoke him suddenly. As he rushes out of bed and up to a nearby hill, he encounters a strange meteor, carrying a single passenger: a mysterious insect-like being named Buzz Buzz. Buzz Buzz tells him that in the future, an evil alien being known as Giygas has conquered the world, and the only one who can stop him are four young kids: three boys and a girl. Ness, of course, is one of the chosen ones, and he must find the other three children: Paula, a young girl with remarkable psychic powers, Jeff, a mechanical genius, and Poo, the young Prince of Dahlaam. Together, these four friends have the power to defeat Giygas and save the world from his chaotic reign!
+  .
+  EarthBound is a sequel to Mother. It is a top-down role-playing game in which the heroes travel around Eagleland and various other, exotic countries, trying to end Giygas' evil influence.
+  .
+  On the way, Ness and his friends will encounter a lot of enemies and battle them in turn-based combat. Unlike in the previous game, enemies are visibly walking on the screen. Each turn, each of the characters in the party can attack with their weapons, use a special ability (some characters have powerful psychic powers that can hurt enemies, heal comrades and more; some also have some other, unique special powers), use an item or try and escape.
+  .
+  The game features "rolling HP meters" - when a character is dealt damage, it's not all taken away from his HP right away, but instead his HP decreases slowly; if the combat is ended quickly, even a massively damaging attack can leave a character with only minor injuries. By winning battles, characters receive experience and thus become stronger. If the player-controlled characters are strong enough, weak enemies will escape from them instead of trying to attack; when chased down, they will be defeated instantly.
+  .
+  Saving the game is done by finding a telephone and calling Ness' father. When the heroes defeat enemies, Ness' bank account receives money, which can be then retrieved from ATM machines throughout the game and spent in shops to buy better equipment or useful items.
+
+game: The Legend of Zelda: A Link to the Past
+file: Legend of Zelda, The - A Link to the Past (USA).sfc
+developer: Nintendo EAD
+publisher: Nintendo
+genre: Action, Adventure
+players: 1
+release: 1991-11-21
+rating: 95%
+description:
+  Recently, famine and drought have plagued Hyrule. When all seemed lost, a mysterious wizard, Agahnim, appeared and stopped these strange happenings from occurring. But there is talk that Agahnim now rules the country with his magic, behind the scenes. And then, one night, the Princess of Hyrule, Zelda, calls out for help - and the one who hears her pleas is a young lad named Link.
+  .
+  The Legend of Zelda: A Link to the Past is a top-down action game with puzzle-solving elements (similar to the original Legend of Zelda). Players assume the role of Link, and their goal is to rescue Princess Zelda and save the land of Hyrule. All combat in the game is action-oriented - the player can make the protagonist swing the sword at enemies with a press of a button, or spin the sword around for a more powerful attack by holding down the button until it is charged.
+  .
+  Progression through the game is done by conquering a series of dungeons - each dungeon has its own special item associated with it, such as the hookshot (which latches onto a far-off object and pulls Link across) or the hammer (which can be used to flatten objects in your way). Most of these dungeons are rendered impassable until the dungeon's particular item is acquired; from there, the rest of the dungeon becomes accessible due to Link's latest new ability. The bosses of each dungeon are also themed to that level's particular item.
+  .
+  Link starts out with only three units of health; however, these can be increased by defeating dungeon bosses, which give one additional heart container, or by finding four 'pieces of heart'; which can be given for anything from passing a small trial to winning a mini-game. Some of Link's items also use magic - this can be refilled with collectible green magic pots. After defeating the initial three dungeons, Link gains access to the Dark World - many puzzles and difficulties come from alternating between the Light World (Hyrule) and the Dark World to make his way past previously impassable obstacles.
+
+game: Street Fighter II Turbo
+file: Street Fighter II Turbo (U) [!].smc
+developer: Capcom
+publisher: Capcom
+genre: Fighting
+players: 2
+release: 1993-07-10
+rating: 91%
+description:
+  They're back and they're badder than ever! Faster, stronger and with all new moves, twelve of the greatest fighters from across the globe are ready to do battle! Choose your champion and get ready for the big brawl as they try to earn the right to battle M. Bison for the title. And just when you think you've mastered it all, crank it up a notch and go TURBO!
+
+game: Super Mario Kart
+file: Super Mario Kart (USA).zip
+developer: Nintendo EAD
+publisher: Nintendo
+genre: Racing
+players: 2
+release: 1992-08-27
+rating: 87%
+description:
+  The Super Mario GoKart Park is open for tons of racing fun!  Hit the track with Mario, Luigi, Yoshi and the Princess.  Get tough and lock fenders with Donkey Kong, Jr. and Bowser.  Even Toad and Koopa Troopa will mix it up in an all-out quest for the Gold Cup!  Race head-to-head with a friend or challenge the computer in great, split-screen, Mode 7 graphics.
+  .
+  Feel like a bit less speed and a lot more strategy?  Take a crack at the Battle Mode!  In four different maze-like courses you’ll use Koopa Shells, Banana Peels, Super Stars and other wacky weapons to burst your opponent's target balloons and triumph!
+  .
+  * 2 games in 1 - Mario Grand Prix and Battle Mode
+  * 8  Familiar Characters
+  * 20 Different Tracks
+  * 3 Different Skill Levels
+  * Battery-backed memory saves your best times!
+
+game: Super Mario World
+file: Super Mario World (USA).sfc
+developer: Nintendo EAD
+publisher: Nintendo
+genre: Platform
+players: 2
+release: 1990-11-21
+rating: 95%
+description:
+  Mario and Luigi are vacationing in Dinosaur Land when Princess Peach Toadstool disappears. Bowser and his Koopalings have also imprisoned Yoshi's friends in eggs. With Yoshi's help, the brothers set out across the island to free the captive dinosaurs and rescue the princess.
+  .
+  Super Mario World follows Super Mario Bros. 3 with timed, side-scrolling platform courses filled with enemies, moving platforms and traps. The Super Mushroom enlarges Mario, the Fire Flower supplies fireballs, and the Cape Feather allows spinning attacks and sustained flight when the player controls his balance. Mario can also carry shells, keys and other objects. Riding Yoshi lets him eat enemies, while holding different colored shells grants abilities such as breathing fire or flying. Other colored Yoshis have their own strengths.
+  .
+  An overworld map connects outdoor, underground and underwater courses with castles, fortresses and ghost houses. Castle bosses guard the routes onward and the eggs of Yoshi's friends; fortresses feature the recurring Reznor enemies, while ghost houses require finding a way through their deceptive rooms. Secret exits and keyholes open alternative paths, including the interconnected Star World. Activating the colored Switch Palaces turns matching outlined blocks into solid platforms and reveals additional items and routes.
+  .
+  The game can be played alone or by two players taking turns as Mario and Luigi. They share progress through the map and can transfer spare lives. Completing castles, fortresses or ghost houses offers an opportunity to save the adventure.
+
+game: Super Metroid
+file: super metroid.smc
+developer: Intelligent Systems
+publisher: Nintendo
+genre: Adventure, Platform, Shooter
+players: 1
+release: 1994-03-19
+rating: 94%
+description:
+  Super Metroid is a side-scrolling action-adventure in which bounty hunter Samus Aran returns to the planet Zebes. After she leaves the last surviving Metroid hatchling at a research colony, the Space Pirate leader Ridley steals it and escapes to the pirates' rebuilt base. Samus follows him into a hostile underground world, confronting creatures and defenses that include Kraid, Ridley and the returning Mother Brain.
+  .
+  The planet is an interconnected maze of caverns, ruins, machinery and submerged passages. Progress combines shooting and platforming with searching for equipment that opens new routes. Earlier rooms are worth revisiting as Samus gains new abilities: the Morph Ball lets her squeeze through narrow gaps, bombs break sections of walls and floors, and the Grappling Beam lets her swing from special blocks. Later movement and suit upgrades extend her reach and let her explore hazardous environments. The Screw Attack turns a spinning jump into a weapon against enemies.
+  .
+  Samus's arm cannon can be improved with different beams, while missiles, Super Missiles and Power Bombs provide limited-ammunition attacks and open particular barriers. Hidden tanks increase her energy and ammunition reserves. An on-screen map records explored rooms, and map computers reveal much of each area's layout, though some passages remain concealed. Save stations preserve progress, while her gunship provides a place to save and replenish energy and missiles. Exploring carefully, recognizing obstacles that require new tools, and returning with the right equipment are central to reaching the depths of Zebes.
+
