@@ -353,7 +353,7 @@ jobs:
           gh release download -R $env:GITHUB_REPOSITORY -p "*_x64-setup.exe" -D $env:RUNNER_TEMP
           $setup = Get-ChildItem $env:RUNNER_TEMP -Filter *_x64-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\RomStacker","$env:ProgramFiles\RomStacker","$env:LOCALAPPDATA\ShelfArt","$env:ProgramFiles\ShelfArt" -Include romstacker.exe,shelfart.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\RomStacker","$env:ProgramFiles\RomStacker","$env:LOCALAPPDATA\RomCrate","$env:ProgramFiles\RomCrate","$env:LOCALAPPDATA\ShelfArt","$env:ProgramFiles\ShelfArt" -Include romstacker.exe,romcrate.exe,shelfart.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $exe) { throw "installer did not put romstacker.exe where expected" }
           "installed at $($exe.FullName)"
           $p = Start-Process $exe.FullName -PassThru
@@ -526,11 +526,13 @@ jobs:
       - name: Start it and check everything of the user's came across
         run: |
           # First start: RomCrate's folders get the new name.
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$APP" & else "$APP" & fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$APP" > "$RUNNER_TEMP/app.log" 2>&1 & else "$APP" > "$RUNNER_TEMP/app.log" 2>&1 & fi
           sleep 20
+          echo "--- what the app printed:"; cat "$RUNNER_TEMP/app.log"; echo "---"
           pgrep -f "$APP" >/dev/null && echo "PASS  the new app starts and runs" || { echo "FAIL  the new app exited within 20s"; exit 1; }
           pkill -f "$APP" || true
           sleep 2
+          echo "folders now:"; ls -la "$CONF_PARENT" | grep -iE "romcrate|romstacker" || true; ls -la "$DATA_PARENT" | grep -iE "romcrate|romstacker" || true
           cd "$HOME"
           shasum -a 256 -c "$RUNNER_TEMP/before.txt" && echo "PASS  all $(wc -l < "$RUNNER_TEMP/before.txt") user files are in RomStacker's folders, unchanged"
           if [ "$OLD" = RomCrate ]; then

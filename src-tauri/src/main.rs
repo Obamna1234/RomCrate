@@ -1702,21 +1702,25 @@ fn fit_to_screen(app: &tauri::App) {
 }
 
 fn main() {
+    // RomCrate was renamed RomStacker: its folders get the new name once. First
+    // of all, before anything reads or writes them.
+    let moved = romstacker_core::datadir::migrate_from_romcrate();
+    for n in &moved {
+        eprintln!("{n}");
+    }
+    if !moved.is_empty() {
+        romstacker_core::activity::append(
+            &romstacker_core::activity::log_dir(),
+            "New name",
+            &moved,
+        );
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .setup(|app| {
             fit_to_screen(app);
-            // RomCrate was renamed RomStacker: its folders get the new name once.
-            let moved = romstacker_core::datadir::migrate_from_romcrate();
-            if !moved.is_empty() {
-                romstacker_core::activity::append(
-                    &romstacker_core::activity::log_dir(),
-                    "New name",
-                    &moved,
-                );
-            }
             romstacker_core::activity::prune(&romstacker_core::activity::log_dir());
             Ok(())
         })
