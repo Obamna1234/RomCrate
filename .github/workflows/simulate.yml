@@ -399,7 +399,9 @@ jobs:
           # Recorded relative to the app's folder, so they can be found under the new name.
           $files = foreach ($base in @("APPDATA","LOCALAPPDATA")) {
             $root = Join-Path ([Environment]::GetEnvironmentVariable($base)) $old
-            Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "*\logs\*" } |
+            # The user's things only: the settings file and the kept folder (RomCrate's
+            # program files in the same folder stay where they are).
+            Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq "location.json" -or $_.FullName -like "*\kept\*" } |
               ForEach-Object { "$base|$($_.FullName.Substring($root.Length + 1))|$((Get-FileHash $_.FullName).Hash)" }
           }
           $files | Set-Content "$env:RUNNER_TEMP\before.txt"
@@ -443,6 +445,25 @@ jobs:
           }
           if (-not (Test-Path "$env:LOCALAPPDATA\io.github.obamna1234.romcrate\EBWebView")) { throw "FAIL  the app's saved choices (WebView data) are gone" }
           "PASS  the app's saved choices (WebView data) are still there"
+          if ($env:OLD -eq "RomCrate") {
+            if (-not (Test-Path "$env:LOCALAPPDATA\RomCrate\romcrate.exe")) { throw "FAIL  the old RomCrate program was moved or removed" }
+            "PASS  the old RomCrate program was left alone"
+            # What happens when the user uninstalls the old RomCrate afterwards (silently, as they'd
+            # leave "delete app data" unticked): RomStacker's files must all survive it.
+            $un = Get-ChildItem "$env:LOCALAPPDATA\RomCrate" -Filter uninstall.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($un) {
+              Start-Process $un.FullName -ArgumentList "/S" -Wait; Start-Sleep 5
+              foreach ($line in $before) {
+                $base, $rel, $hash = $line -split '\|'
+                $path = Join-Path (Join-Path ([Environment]::GetEnvironmentVariable($base)) "RomStacker") $rel
+                if (-not (Test-Path $path)) { throw "FAIL  uninstalling RomCrate removed RomStacker's file: $path" }
+              }
+              "PASS  uninstalling the old RomCrate leaves all of RomStacker's files"
+              if (Test-Path "$env:LOCALAPPDATA\io.github.obamna1234.romcrate\EBWebView") { "PASS  ... and its saved choices (WebView data)" } else { "NOTE  uninstalling RomCrate removed the shared saved choices (WebView data)" }
+              if (-not (Test-Path "$env:LOCALAPPDATA\RomStacker\romstacker.exe")) { throw "FAIL  uninstalling RomCrate removed RomStacker itself" }
+              "PASS  RomStacker is still installed"
+            }
+          }
 
   update-unix:
     name: Update over the last release (${{ matrix.os }})

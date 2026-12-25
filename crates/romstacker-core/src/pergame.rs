@@ -357,9 +357,17 @@ pub(crate) fn save_manifest(
         t.push_str(&format!("{k} {p}\n"));
     }
     fs.write(MANIFEST, &t)?;
-    // The old list's entries are in the new one now.
-    if fs.read(OLD_MANIFEST)?.is_some() {
-        fs.remove(OLD_MANIFEST)?;
+    // The old list goes only once every entry in it is in the new one (a read
+    // that failed earlier must never lose RomCrate's records).
+    if let Some(old) = fs.read(OLD_MANIFEST)? {
+        let all_in = old
+            .lines()
+            .filter_map(|l| l.split_once(' '))
+            .filter(|(k, _)| *k == "created" || *k == "changed")
+            .all(|(_, p)| list.iter().any(|(_, q)| q == p));
+        if all_in {
+            fs.remove(OLD_MANIFEST)?;
+        }
     }
     Ok(())
 }

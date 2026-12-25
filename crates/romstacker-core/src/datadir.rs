@@ -54,52 +54,109 @@ fn save(file: &Path, loc: &Location) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// RomStacker was called RomCrate until December 2026. On the first start under
-/// the new name, RomCrate's own folders (settings, log and kept pictures, import
-/// history, downloads) get RomStacker's name: renamed in place, nothing copied.
-/// Never merged: if a RomStacker folder is already there, the old one stays as
-/// it is. A folder you chose yourself (Settings → Data) isn't touched. Returns
-/// what happened, for the log.
+/// RomStacker was called RomCrate until December 2026. On each start, RomCrate's
+/// own things in its default folders move to RomStacker's: the settings file,
+/// romcrate-*.log logs, the kept folders (import history, replaced pictures, ...)
+/// and the download folders. One item at a time and never replacing anything
+/// (a different file already there stays where it is, and is listed). Nothing
+/// else is touched: on Windows RomCrate's folder also holds the installed
+/// program, which stays. Anything that can't move yet (open in the old app) is
+/// tried again next time. A folder you chose yourself (Settings → Data) isn't
+/// touched. Returns what happened, for the log.
 pub fn migrate_from_romcrate() -> Vec<String> {
-    let mut bases: Vec<PathBuf> = [
+    let (Some(config), Some(local), Some(cache)) = (
         dirs::config_dir(),
         dirs::data_local_dir(),
         dirs::cache_dir(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    bases.dedup();
-    migrate_in(&bases)
+    ) else {
+        return vec![];
+    };
+    // RomCrate's own USB tool may still be running (adb keeps a background
+    // server): stop it, or Windows won't let its files move.
+    let exe = if cfg!(windows) { "adb.exe" } else { "adb" };
+    let old_adb = cache.join("RomCrate/tools/platform-tools").join(exe);
+    if old_adb.is_file() {
+        let _ = std::process::Command::new(&old_adb)
+            .arg("kill-server")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+    migrate_in(&config, &local, &cache)
 }
 
-fn migrate_in(bases: &[PathBuf]) -> Vec<String> {
+fn migrate_in(config: &Path, local: &Path, cache: &Path) -> Vec<String> {
     let mut notes = Vec::new();
-    for base in bases {
-        let (old, new) = (base.join("RomCrate"), base.join("RomStacker"));
-        // A real folder only (a link could point anywhere).
-        if !fs::symlink_metadata(&old).is_ok_and(|m| m.is_dir()) {
-            continue;
+    let old = |b: &Path| b.join("RomCrate");
+    let new = |b: &Path| b.join("RomStacker");
+    let mut moved = 0;
+    let mut left: Vec<PathBuf> = Vec::new();
+    let mut failed: Vec<String> = Vec::new();
+    let mut go = |from: PathBuf, to: PathBuf| {
+        // Real files and folders only (a link could point anywhere).
+        let Ok(m) = fs::symlink_metadata(&from) else {
+            return;
+        };
+        let r = if m.is_dir() {
+            move_tree(&from, &to, &[]).map(|(n, l)| {
+                moved += n;
+                left.extend(l);
+            })
+        } else if m.is_file() {
+            to.parent()
+                .map(fs::create_dir_all)
+                .transpose()
+                .map_err(anyhow::Error::from)
+                .and_then(|_| move_one(&from, &to, &mut moved, &mut left))
+        } else {
+            return;
+        };
+        if let Err(e) = r {
+            failed.push(format!("{} ({e})", from.display()));
         }
-        if fs::symlink_metadata(&new).is_ok() {
-            notes.push(format!(
-                "Left {} as it is: {} already exists",
-                old.display(),
-                new.display()
-            ));
-            continue;
-        }
-        match fs::rename(&old, &new) {
-            Ok(()) => notes.push(format!(
-                "RomCrate is now RomStacker: moved {} to {}",
-                old.display(),
-                new.display()
-            )),
-            Err(e) => notes.push(format!(
-                "Couldn't rename {} yet ({e}). If RomCrate is still open, close it; RomStacker tries again next time",
-                old.display()
-            )),
-        }
+    };
+    go(
+        old(config).join("location.json"),
+        new(config).join("location.json"),
+    );
+    let (ol, nl) = (old(local).join("logs"), new(local).join("logs"));
+    for name in own_logs(&ol) {
+        go(ol.join(&name), nl.join(&name));
+    }
+    for name in KEPT_FOLDERS {
+        go(
+            old(local).join("kept").join(name),
+            new(local).join("kept").join(name),
+        );
+    }
+    for name in OWN_DOWNLOAD_FOLDERS {
+        go(old(cache).join(name), new(cache).join(name));
+    }
+    if moved > 0 {
+        notes.push(format!(
+            "RomCrate is now RomStacker: moved {moved} of RomCrate's file(s) into RomStacker's folders"
+        ));
+    }
+    for l in left {
+        notes.push(format!(
+            "Left {} where it was: a different file with that name is already in RomStacker's folder",
+            l.display()
+        ));
+    }
+    for f in failed {
+        notes.push(format!(
+            "Couldn't move {f} yet. If RomCrate is still open, close it; RomStacker tries again next time"
+        ));
+    }
+    // Tidy RomCrate's folders that are empty now (never anything else).
+    for d in [
+        old(local).join("kept"),
+        ol.clone(),
+        old(config),
+        old(local),
+        old(cache),
+    ] {
+        let _ = fs::remove_dir(d);
     }
     notes
 }
@@ -428,32 +485,6 @@ fn count(p: &Path) -> usize {
 mod tests {
     use super::*;
 
-    #[test]
-    fn romcrate_folders_are_renamed_once_and_never_merged() {
-        let t = tempfile::tempdir().unwrap();
-        let (a, b) = (t.path().join("config"), t.path().join("local"));
-        fs::create_dir_all(a.join("RomCrate")).unwrap();
-        fs::write(a.join("RomCrate/location.json"), "{}").unwrap();
-        fs::create_dir_all(b.join("RomCrate/kept/import-history")).unwrap();
-        fs::write(b.join("RomCrate/kept/import-history/1.jsonl"), "x").unwrap();
-        // Here RomStacker already has a folder: the old one must stay.
-        let c = t.path().join("cache");
-        fs::create_dir_all(c.join("RomCrate")).unwrap();
-        fs::write(c.join("RomCrate/old.json"), "old").unwrap();
-        fs::create_dir_all(c.join("RomStacker")).unwrap();
-        let notes = migrate_in(&[a.clone(), b.clone(), c.clone()]);
-        assert_eq!(
-            fs::read_to_string(a.join("RomStacker/location.json")).unwrap(),
-            "{}"
-        );
-        assert!(b.join("RomStacker/kept/import-history/1.jsonl").exists());
-        assert!(!a.join("RomCrate").exists() && !b.join("RomCrate").exists());
-        assert!(c.join("RomCrate/old.json").exists(), "not merged");
-        assert!(notes.iter().any(|n| n.starts_with("Left")), "{notes:?}");
-        // Second start: nothing more to do.
-        assert!(migrate_in(&[a, b]).is_empty());
-    }
-
     /// Windows' default layout: downloads, log and kept all in one folder.
     fn windows_like(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
         let cache = root.join("RomStacker");
@@ -469,6 +500,86 @@ mod tests {
             fs::write(p, t).unwrap();
         }
         (cache, log, keep)
+    }
+
+    #[test]
+    fn romcrate_things_move_one_by_one_never_replacing_and_programs_stay() {
+        let t = tempfile::tempdir().unwrap();
+        let (config, local) = (t.path().join("Roaming"), t.path().join("Local"));
+        // Windows: data and cache are the same folder, and RomCrate's folder
+        // also holds the installed program.
+        let cache = local.clone();
+        let w = |p: PathBuf, s: &str| {
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, s).unwrap();
+        };
+        w(
+            config.join("RomCrate/location.json"),
+            "{\"logEnabled\":true}",
+        );
+        w(local.join("RomCrate/romcrate.exe"), "program");
+        w(local.join("RomCrate/uninstall.exe"), "program");
+        w(local.join("RomCrate/logs/romcrate-2026-12-01.log"), "log");
+        w(
+            local.join("RomCrate/kept/import-history/1.jsonl"),
+            "undo record",
+        );
+        w(
+            local.join("RomCrate/kept/replaced-artwork/b/manifest.json"),
+            "{}",
+        );
+        w(cache.join("RomCrate/index/snes.json"), "{}");
+        // The new installer already made RomStacker's folder, with its program.
+        w(local.join("RomStacker/romstacker.exe"), "new program");
+        // And a different file with the same name is already there.
+        w(
+            local.join("RomStacker/kept/replaced-artwork/b/manifest.json"),
+            "different",
+        );
+        let notes = migrate_in(&config, &local, &cache);
+        let r = |p: PathBuf| fs::read_to_string(p).unwrap();
+        assert_eq!(
+            r(config.join("RomStacker/location.json")),
+            "{\"logEnabled\":true}"
+        );
+        assert_eq!(
+            r(local.join("RomStacker/logs/romcrate-2026-12-01.log")),
+            "log"
+        );
+        assert_eq!(
+            r(local.join("RomStacker/kept/import-history/1.jsonl")),
+            "undo record"
+        );
+        assert_eq!(r(local.join("RomStacker/index/snes.json")), "{}");
+        // Never replaced, never lost.
+        assert_eq!(
+            r(local.join("RomStacker/kept/replaced-artwork/b/manifest.json")),
+            "different"
+        );
+        assert_eq!(
+            r(local.join("RomCrate/kept/replaced-artwork/b/manifest.json")),
+            "{}"
+        );
+        // The old program stays where it is.
+        assert!(
+            local.join("RomCrate/romcrate.exe").exists()
+                && local.join("RomCrate/uninstall.exe").exists()
+        );
+        assert!(!local.join("RomStacker/romcrate.exe").exists());
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.starts_with("RomCrate is now RomStacker")),
+            "{notes:?}"
+        );
+        assert!(notes.iter().any(|n| n.starts_with("Left")), "{notes:?}");
+        assert!(
+            !config.join("RomCrate").exists(),
+            "empty old settings folder tidied"
+        );
+        // Next start: only the clash is left, nothing else happens.
+        let again = migrate_in(&config, &local, &cache);
+        assert!(again.iter().all(|n| n.starts_with("Left")), "{again:?}");
     }
 
     #[test]

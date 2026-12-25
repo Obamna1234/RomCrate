@@ -21,7 +21,7 @@ pub const MARKER: &str = "# Written by RomStacker (Game settings). Delete this f
 /// RomStacker was called RomCrate before December 2026. Its files and backups
 /// on the handheld are still RomStacker's own: Undo and re-applying treat them so.
 pub const OLD_BACKUP_SUFFIX: &str = ".romcrate-backup";
-const OLD_MARKER_PREFIX: &str = "# Written by RomCrate";
+const OLD_MARKER_PREFIX: &str = "# Written by RomCrate (Game settings)";
 
 /// Did RomStacker (or RomCrate, its old name) write this file?
 pub fn is_ours(text: &str) -> bool {
@@ -1062,6 +1062,12 @@ pub fn undo(fs: &mut dyn DeviceFs, systems: &[String]) -> ApplyResult {
             if have {
                 fs.copy(&backup, &path)?;
                 fs.remove(&backup)?;
+                // Both kinds there means the old RomCrate app ran after
+                // RomStacker and backed up an already-changed file: stale.
+                let old = format!("{path}{OLD_BACKUP_SUFFIX}");
+                if backup != old && fs.read(&old)?.is_some() {
+                    fs.remove(&old)?;
+                }
                 return Ok(Some("put back the original"));
             }
             if fs.read(&path)?.is_some_and(|t| is_ours(&t)) {
