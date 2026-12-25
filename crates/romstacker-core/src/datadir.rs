@@ -85,13 +85,19 @@ pub fn migrate_from_romcrate() -> Vec<String> {
     // Report each thing once, not on every start.
     let said = local.join("RomStacker").join(".romcrate-move-notes");
     let before = fs::read_to_string(&said).unwrap_or_default();
+    // (A move that keeps failing is said every time, until it works.)
     let fresh: Vec<String> = migrate_in(&config, &local, &cache)
         .into_iter()
-        .filter(|n| !before.lines().any(|l| l == n))
+        .filter(|n| n.starts_with("Couldn't") || !before.lines().any(|l| l == n))
         .collect();
-    if !fresh.is_empty() {
+    let remember: Vec<&String> = fresh
+        .iter()
+        .filter(|n| !n.starts_with("Couldn't"))
+        .collect();
+    if !remember.is_empty() {
         let _ = fs::create_dir_all(local.join("RomStacker"));
-        let _ = fs::write(&said, format!("{before}{}\n", fresh.join("\n")));
+        let lines: Vec<&str> = remember.iter().map(|s| s.as_str()).collect();
+        let _ = fs::write(&said, format!("{before}{}\n", lines.join("\n")));
     }
     fresh
 }

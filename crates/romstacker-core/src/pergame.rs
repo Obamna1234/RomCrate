@@ -333,8 +333,9 @@ pub fn scan(
 // ---------------------------------------------------------------- writing
 
 /// RomStacker's list on the handheld: ("created" | "changed", path), with
-/// RomCrate's old list merged in. The flag says whether the old list was read
-/// for sure (or isn't there): only then may `save_manifest` retire it.
+/// RomCrate's old list merged in. The flag says whether both lists were read
+/// for sure (or aren't there): only then may `save_manifest` write over the
+/// list and retire the old one, so a read that failed never loses entries.
 pub(crate) fn manifest(fs: &mut dyn DeviceFs) -> (Vec<(String, String)>, bool) {
     let mut list: Vec<(String, String)> = Vec::new();
     let mut old_read = true;
@@ -343,9 +344,7 @@ pub(crate) fn manifest(fs: &mut dyn DeviceFs) -> (Vec<(String, String)>, bool) {
             Ok(Some(t)) => t,
             Ok(None) => continue,
             Err(_) => {
-                if file == OLD_MANIFEST {
-                    old_read = false;
-                }
+                old_read = false;
                 continue;
             }
         };
@@ -366,12 +365,16 @@ pub(crate) fn save_manifest(
     list: &[(String, String)],
     old_read: bool,
 ) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        old_read,
+        "the list of files RomStacker made couldn't be read just now, so it wasn't changed (nothing is lost) — try again"
+    );
     let mut t = String::from("# Per-game settings files RomStacker created or changed. \"Undo RomStacker's changes\" in RomStacker puts them back.\n");
     for (k, p) in list {
         t.push_str(&format!("{k} {p}\n"));
     }
     fs.write(MANIFEST, &t)?;
-    if old_read && fs.read(OLD_MANIFEST)?.is_some() {
+    if fs.read(OLD_MANIFEST)?.is_some() {
         fs.remove(OLD_MANIFEST)?;
     }
     Ok(())
