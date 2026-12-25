@@ -92,7 +92,7 @@ pub fn apply(fs: &mut dyn DeviceFs, picks: &[Pick]) -> ApplyResult {
             .push("FAILED RetroArch wasn't found on the handheld".into());
         return res;
     };
-    let mut record = manifest(fs);
+    let (mut record, old_read) = manifest(fs);
     let mut stopped = false;
     for pk in picks {
         let name = stem(&pk.file);
@@ -182,7 +182,7 @@ pub fn apply(fs: &mut dyn DeviceFs, picks: &[Pick]) -> ApplyResult {
             }
         }
     }
-    if let Err(e) = save_manifest(fs, &record) {
+    if let Err(e) = save_manifest(fs, &record, old_read) {
         res.lines.push(format!(
             "Couldn't update RomStacker's list of created files: {e}"
         ));

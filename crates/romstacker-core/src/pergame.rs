@@ -332,12 +332,22 @@ pub fn scan(
 
 // ---------------------------------------------------------------- writing
 
-/// RomStacker's list on the handheld: ("created" | "changed", path).
-pub(crate) fn manifest(fs: &mut dyn DeviceFs) -> Vec<(String, String)> {
+/// RomStacker's list on the handheld: ("created" | "changed", path), with
+/// RomCrate's old list merged in. The flag says whether the old list was read
+/// for sure (or isn't there): only then may `save_manifest` retire it.
+pub(crate) fn manifest(fs: &mut dyn DeviceFs) -> (Vec<(String, String)>, bool) {
     let mut list: Vec<(String, String)> = Vec::new();
+    let mut old_read = true;
     for file in [MANIFEST, OLD_MANIFEST] {
-        let Some(t) = fs.read(file).ok().flatten() else {
-            continue;
+        let t = match fs.read(file) {
+            Ok(Some(t)) => t,
+            Ok(None) => continue,
+            Err(_) => {
+                if file == OLD_MANIFEST {
+                    old_read = false;
+                }
+                continue;
+            }
         };
         for (k, p) in t.lines().filter_map(|l| l.split_once(' ')) {
             if (k == "created" || k == "changed") && !list.iter().any(|(_, q)| q == p) {
@@ -345,29 +355,24 @@ pub(crate) fn manifest(fs: &mut dyn DeviceFs) -> Vec<(String, String)> {
             }
         }
     }
-    list
+    (list, old_read)
 }
 
+/// Save the list. `old_read` (from `manifest`): RomCrate's old list was merged
+/// into it, so the old one is retired — its entries live on (or were undone)
+/// in the new one, and must never come back.
 pub(crate) fn save_manifest(
     fs: &mut dyn DeviceFs,
     list: &[(String, String)],
+    old_read: bool,
 ) -> anyhow::Result<()> {
     let mut t = String::from("# Per-game settings files RomStacker created or changed. \"Undo RomStacker's changes\" in RomStacker puts them back.\n");
     for (k, p) in list {
         t.push_str(&format!("{k} {p}\n"));
     }
     fs.write(MANIFEST, &t)?;
-    // The old list goes only once every entry in it is in the new one (a read
-    // that failed earlier must never lose RomCrate's records).
-    if let Some(old) = fs.read(OLD_MANIFEST)? {
-        let all_in = old
-            .lines()
-            .filter_map(|l| l.split_once(' '))
-            .filter(|(k, _)| *k == "created" || *k == "changed")
-            .all(|(_, p)| list.iter().any(|(_, q)| q == p));
-        if all_in {
-            fs.remove(OLD_MANIFEST)?;
-        }
+    if old_read && fs.read(OLD_MANIFEST)?.is_some() {
+        fs.remove(OLD_MANIFEST)?;
     }
     Ok(())
 }
@@ -460,7 +465,7 @@ fn new_file_text(
 pub fn apply(fs: &mut dyn DeviceFs, choices: &[Choice]) -> ApplyResult {
     let mut res = ApplyResult::default();
     let pl = places(fs);
-    let mut created = manifest(fs);
+    let (mut created, old_read) = manifest(fs);
     let mut stopped = HashSet::new();
     for c in choices {
         let Some(prof) = profile_for(&c.system) else {
@@ -607,7 +612,7 @@ pub fn apply(fs: &mut dyn DeviceFs, choices: &[Choice]) -> ApplyResult {
             }
         }
     }
-    if let Err(e) = save_manifest(fs, &created) {
+    if let Err(e) = save_manifest(fs, &created, old_read) {
         res.lines.push(format!(
             "Couldn't update RomStacker's list of created files: {e}"
         ));
@@ -620,7 +625,8 @@ pub fn apply(fs: &mut dyn DeviceFs, choices: &[Choice]) -> ApplyResult {
 pub fn undo_all(fs: &mut dyn DeviceFs) -> ApplyResult {
     let mut res = ApplyResult::default();
     let mut left = Vec::new();
-    for (kind, p) in manifest(fs) {
+    let (list, old_read) = manifest(fs);
+    for (kind, p) in list {
         let r = (|| -> anyhow::Result<&'static str> {
             if kind == "created" {
                 fs.remove(&p)?;
@@ -648,7 +654,7 @@ pub fn undo_all(fs: &mut dyn DeviceFs) -> ApplyResult {
             }
         }
     }
-    if let Err(e) = save_manifest(fs, &left) {
+    if let Err(e) = save_manifest(fs, &left, old_read) {
         res.lines.push(format!(
             "Couldn't update RomStacker's list of changed files: {e}"
         ));

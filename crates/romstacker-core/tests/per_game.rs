@@ -5,7 +5,7 @@
 
 use romstacker_core::adb::{Adb, AdbFs};
 use romstacker_core::gamesettings::BACKUP_SUFFIX;
-use romstacker_core::pergame::{self, Choice, MANIFEST};
+use romstacker_core::pergame::{self, Choice, MANIFEST, OLD_MANIFEST};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -333,4 +333,45 @@ fn per_game_files_are_written_safely_and_undo_puts_everything_back() {
         .unwrap()
         .lines()
         .any(|l| l.starts_with("created") || l.starts_with("changed")));
+}
+
+/// A handheld set up by RomCrate (RomStacker's old name) has its undo list at
+/// the old place. Undo uses it once and retires it: a file you make yourself
+/// later at the same path is never taken for RomStacker's.
+#[test]
+fn romcrates_old_list_is_used_once_then_never_comes_back() {
+    let t = tempfile::tempdir().unwrap();
+    let r = t.path();
+    let adb = handheld(r);
+    let mut dev = AdbFs {
+        adb: &adb,
+        serial: "FAKE0001",
+    };
+    let x = format!("/{RA}/config/SwanStation/Crash.opt");
+    put(
+        r,
+        &x[1..],
+        b"# Written by RomCrate (Game settings)\nswanstation_GPU_ResolutionScale = \"3\"\n",
+    );
+    put(
+        r,
+        &OLD_MANIFEST[1..],
+        format!("# RomCrate's list\ncreated {x}\n").as_bytes(),
+    );
+    let u = pergame::undo_all(&mut dev);
+    assert_eq!(u.failed, 0, "{:?}", u.lines);
+    assert!(get(r, &x[1..]).is_none(), "RomCrate's file removed");
+    assert!(
+        get(r, &OLD_MANIFEST[1..]).is_none(),
+        "the old list is retired"
+    );
+    // Later you save your own options for that game in RetroArch.
+    put(r, &x[1..], b"swanstation_GPU_ResolutionScale = \"2\"\n");
+    let u = pergame::undo_all(&mut dev);
+    assert_eq!(u.failed, 0, "{:?}", u.lines);
+    assert_eq!(
+        get(r, &x[1..]).as_deref(),
+        Some("swanstation_GPU_ResolutionScale = \"2\"\n"),
+        "your own file stays"
+    );
 }
