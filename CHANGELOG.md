@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — RomCrate is now RomStacker
+
+- **New name: RomStacker.** Another app called RomCrate already existed, so the name changed. Nothing else about how it works.
+- **Updating keeps everything.** On its first start, RomStacker renames RomCrate's folders (settings, log, kept pictures, import history, downloads) to its own name — nothing is copied or merged. Your saved choices (device, launcher, …) carry over too.
+- **RomCrate's work is still RomStacker's own:** emulator settings files, their backups and the lists kept on the handheld that RomCrate wrote are recognised, so Undo and Put back keep working for them.
+- On Windows, the old RomCrate app stays installed next to RomStacker until you uninstall it (Settings → Apps → RomCrate). Leave "Delete the application data" unticked: that data is now RomStacker's.
+- The command-line tool is now `romstacker-cli`.
+
 ## 0.8.0 (beta 0.8.0-1) — Safer with your files
 
 A test version: everything below passed the automated tests on Windows, macOS and Linux, but the handheld features still need trying on a real device.

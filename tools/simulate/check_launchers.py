@@ -1,4 +1,4 @@
-"""Does each launcher find what RomCrate wrote? Checked with the launcher's own rules.
+"""Does each launcher find what RomStacker wrote? Checked with the launcher's own rules.
 
 Usage:
   python check_launchers.py pegasus <ROMs folder>
@@ -7,7 +7,7 @@ Usage:
   python check_launchers.py retro-arch <RetroArch folder (holds playlists, thumbnails)>
   python check_launchers.py launch-box <LaunchBox folder>
 
-Every picture RomCrate wrote must belong to a game by that launcher's rule (a
+Every picture RomStacker wrote must belong to a game by that launcher's rule (a
 picture the launcher can't attach to a game is a FAIL), and the launcher's own
 files must be well-formed with every game file present. Rules:
 
@@ -227,9 +227,9 @@ def check_retroarch(ra):
             if name in names[parts[0]]:
                 with_art.add((parts[0], name))
             else:
-                # RomCrate also saves a copy under the official database name,
+                # RomStacker also saves a copy under the official database name,
                 # for playlists made by RetroArch's own scanner (which uses it as
-                # the label). This playlist was made by RomCrate, so it's spare.
+                # the label). This playlist was made by RomStacker, so it's spare.
                 seen["spare"] = seen.get("spare", 0) + 1
     seen["games_with_art"] += len(with_art)
 

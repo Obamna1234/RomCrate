@@ -1,4 +1,4 @@
-"""Drive the installed RomCrate app like a user would, via tauri-driver (WebDriver).
+"""Drive the installed RomStacker app like a user would, via tauri-driver (WebDriver).
 
 Points the app at a ROM folder (pre-set in its saved preferences, since the
 native folder picker can't be clicked by WebDriver), walks every wizard step,
@@ -87,7 +87,7 @@ try:
         odin[0].click()
         if wait_for(lambda: "What would you like to do?" in body(), 20, "home after picking a device"):
             shot("home")
-        got = json.loads(d.execute_script("return localStorage.getItem('romcrate.prefs')") or "{}")
+        got = json.loads(d.execute_script("return localStorage.getItem('romstacker.prefs')") or "{}")
         for k, want in [("device", "odin2-portal"), ("launcher", "pegasus"), ("pegasusOn", "android"), ("size", "standard")]:
             if got.get(k) != want:
                 problems.append(f"device defaults: {k} = {got.get(k)!r}, expected {want!r}")
@@ -95,9 +95,9 @@ try:
             if t not in body():
                 problems.append(f"home: '{t}' missing")
 
-    prefs = json.loads(d.execute_script("return localStorage.getItem('romcrate.prefs')") or "{}")
+    prefs = json.loads(d.execute_script("return localStorage.getItem('romstacker.prefs')") or "{}")
     prefs.update({"roots": [roms], "launcher": "pegasus", "pegasusOn": "android"})
-    d.execute_script("localStorage.setItem('romcrate.prefs', arguments[0]);", json.dumps(prefs))
+    d.execute_script("localStorage.setItem('romstacker.prefs', arguments[0]);", json.dumps(prefs))
     d.refresh()
     d.find_element(By.ID, "nav-art").click()
     wait_for(lambda: " games · " in body(), 120, "library scan")
@@ -152,11 +152,11 @@ try:
 
     if imp_dir:
         # ---- Import & sort, the way a user clicks through it.
-        prefs = json.loads(d.execute_script("return localStorage.getItem('romcrate.prefs')") or "{}")
+        prefs = json.loads(d.execute_script("return localStorage.getItem('romstacker.prefs')") or "{}")
         prefs["importSources"] = [os.path.join(imp_dir, "Downloads")]
         prefs["importDest"] = os.path.join(imp_dir, "ROMs sorted")
         prefs["importMode"] = "copy"
-        d.execute_script("localStorage.setItem('romcrate.prefs', arguments[0]);", json.dumps(prefs))
+        d.execute_script("localStorage.setItem('romstacker.prefs', arguments[0]);", json.dumps(prefs))
         d.refresh()
         wait_for(lambda: "Your games" in body(), 60, "app to reload")
         d.find_element(By.ID, "nav-import").click()

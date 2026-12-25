@@ -1,6 +1,6 @@
 """File-safety check for Import & sort, run on Windows, macOS and Linux.
 
-Usage: python check_safety.py <romcrate-cli> <work dir>
+Usage: python check_safety.py <romstacker-cli> <work dir>
 
 Builds a messy folder (made-up test files only, no real games) with emoji and
 accented names, a path longer than Windows' old 260-character limit, a

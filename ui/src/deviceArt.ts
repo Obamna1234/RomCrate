@@ -1,4 +1,4 @@
-// Line drawings of each device, made for RomCrate — no photos, logos or brand
+// Line drawings of each device, made for RomStacker — no photos, logos or brand
 // marks. Each is drawn from the device's published size (mm), screen size and
 // control layout, all at the same scale, so the drawings also show how big the
 // devices are next to each other.

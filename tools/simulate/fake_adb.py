@@ -12,7 +12,7 @@ root = os.environ["FAKE_ADB_ROOT"]
 args = sys.argv[1:]
 
 # Android's toolbox has GNU-style `stat -c` and `md5sum`; macOS's BSD tools
-# don't. Off Linux, small stand-ins for exactly what RomCrate uses come first
+# don't. Off Linux, small stand-ins for exactly what RomStacker uses come first
 # on PATH, so the handheld behaves like Android whatever runs the tests.
 SHIMS = {
     "stat": """#!/usr/bin/env python3
@@ -54,7 +54,7 @@ def from_fake(s: str) -> str:
     return s.replace(root + "/storage", "/storage")
 
 if args[:1] == ["version"]:
-    print("Android Debug Bridge version 1.0.41 (RomCrate test stand-in)"); sys.exit(0)
+    print("Android Debug Bridge version 1.0.41 (RomStacker test stand-in)"); sys.exit(0)
 if args[:1] == ["devices"]:
     state = os.environ.get("FAKE_ADB_STATE", "device")
     print("List of devices attached")
@@ -66,7 +66,7 @@ if args[:1] == ["-s"]:
     cmd, rest = args[2], args[3:]
     ro = os.environ.get("FAKE_ADB_READONLY")  # a storage this "handheld" won't let us write to
     if ro and cmd == "shell" and "touch" in rest[0] and ro in rest[0]:
-        print(f"touch: '{ro}/.romcrate-write-test': Permission denied"); sys.exit(0)
+        print(f"touch: '{ro}/.romstacker-write-test': Permission denied"); sys.exit(0)
     if cmd == "shell" and rest[0].startswith("pm list packages"):
         for p in filter(None, os.environ.get("FAKE_ADB_PACKAGES", "").split(",")):
             print("package:" + p)

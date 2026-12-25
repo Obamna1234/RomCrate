@@ -1,6 +1,6 @@
 """Import & sort onto and off a USB-style or network drive, with the real CLI.
 
-Usage: python check_drives.py <romcrate-cli> <work dir on this PC> <folder on the drive> <label> [--fat32]
+Usage: python check_drives.py <romstacker-cli> <work dir on this PC> <folder on the drive> <label> [--fat32]
 
 The drive is made by the workflow (a real FAT32 / exFAT drive image, or a
 network share). Made-up test files only, no real games. Checks:

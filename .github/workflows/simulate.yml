@@ -30,11 +30,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Build CLI
-        run: cargo build --release -p romcrate-cli
+        run: cargo build --release -p romstacker-cli
       - name: Make test collection
         run: |
           python -m pip install --quiet pycdlib
@@ -42,7 +42,7 @@ jobs:
       - name: Scrape like a user
         run: |
           set -o pipefail
-          B=target/release/romcrate-cli
+          B=target/release/romstacker-cli
           R="$RUNNER_TEMP/sim/$ROMS_NAME"
           O="$RUNNER_TEMP/sim/out"; mkdir -p "$O"
           $B scan "$R"                                       2>&1 | tee "$O/1-scan.log"
@@ -56,7 +56,7 @@ jobs:
         if: always()
         run: |
           set -o pipefail
-          B="$PWD/target/release/romcrate-cli"
+          B="$PWD/target/release/romstacker-cli"
           S="$RUNNER_TEMP/sim"; R="$S/$ROMS_NAME"; O="$S/out"; L="$S/launchers"
           mkdir -p "$L"
           # A game in a subfolder too (made-up file; Pegasus and ES-DE must keep the subfolder).
@@ -77,7 +77,7 @@ jobs:
         if: always()
         run: |
           set -o pipefail
-          B=target/release/romcrate-cli
+          B=target/release/romstacker-cli
           mkdir -p "$RUNNER_TEMP/sim/out"
           $B usb-tool install 2>&1 | tee "$RUNNER_TEMP/sim/out/7-usb-tool.log"
           $B usb-tool status  2>&1 | tee -a "$RUNNER_TEMP/sim/out/7-usb-tool.log"
@@ -88,7 +88,7 @@ jobs:
         if: always()
         run: |
           set -o pipefail
-          B="$PWD/target/release/romcrate-cli"
+          B="$PWD/target/release/romstacker-cli"
           I="$RUNNER_TEMP/sim/import"
           python tools/simulate/make_messy.py "$I"
           cp -R "$I/Downloads" "$I/Downloads2"
@@ -109,12 +109,12 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/sim/out"
-          python tools/simulate/check_safety.py target/release/romcrate-cli "$RUNNER_TEMP/safety" 2>&1 | tee "$RUNNER_TEMP/sim/out/8-safety.log"
+          python tools/simulate/check_safety.py target/release/romstacker-cli "$RUNNER_TEMP/safety" 2>&1 | tee "$RUNNER_TEMP/sim/out/8-safety.log"
       - name: Big library (10,500 games)
         if: always()
         run: |
           set -o pipefail
-          python tools/simulate/check_big.py target/release/romcrate-cli "$RUNNER_TEMP/big" 2>&1 | grep -v "^  " | tee "$RUNNER_TEMP/sim/out/9-big.log"
+          python tools/simulate/check_big.py target/release/romstacker-cli "$RUNNER_TEMP/big" 2>&1 | grep -v "^  " | tee "$RUNNER_TEMP/sim/out/9-big.log"
       - name: Publish results for review (branch sim-results/cli-${{ matrix.os }})
         if: always()
         env:
@@ -144,11 +144,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Build CLI
-        run: cargo build --release -p romcrate-cli
+        run: cargo build --release -p romstacker-cli
 
       # Real drives with the system's own drivers. 6 GB, but sparse: nothing
       # near that is written (the 4 GB check only asks the drive).
@@ -211,7 +211,7 @@ jobs:
       - name: Import onto and off each drive
         run: |
           set -o pipefail
-          B="$PWD/target/release/romcrate-cli"
+          B="$PWD/target/release/romstacker-cli"
           rc=0
           for d in $DRIVES; do
             label="${d%%:*}"; rest="${d#*:}"
@@ -225,22 +225,22 @@ jobs:
     name: CLI on Ubuntu 20.10 (static build)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           targets: x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: cargo build --release -p romcrate-cli --target x86_64-unknown-linux-musl
+      - run: cargo build --release -p romstacker-cli --target x86_64-unknown-linux-musl
       - name: Run inside Ubuntu 20.10
         run: |
           python3 -m pip install --quiet pycdlib
           python3 tools/simulate/make_fixtures.py "$RUNNER_TEMP/sim/roms"
-          cp target/x86_64-unknown-linux-musl/release/romcrate-cli "$RUNNER_TEMP/sim/"
+          cp target/x86_64-unknown-linux-musl/release/romstacker-cli "$RUNNER_TEMP/sim/"
           docker run --rm -v "$RUNNER_TEMP/sim:/sim" ubuntu:20.10 bash -c '
             set -e; cat /etc/os-release | head -2
-            /sim/romcrate-cli scan /sim/roms
-            /sim/romcrate-cli scrape --roms /sim/roms --launcher pegasus --systems snes,nes --no-launchbox
+            /sim/romstacker-cli scan /sim/roms
+            /sim/romstacker-cli scrape --roms /sim/roms --launcher pegasus --systems snes,nes --no-launchbox
           ' 2>&1 | tee "$RUNNER_TEMP/sim/ubuntu-20.10.log"
 
   gui:
@@ -256,13 +256,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf webkit2gtk-driver xvfb
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
           cache: npm
@@ -287,7 +287,7 @@ jobs:
         shell: pwsh
         run: |
           $out = "$env:RUNNER_TEMP\sim\gui"
-          $p = Start-Process "$env:GITHUB_WORKSPACE\target\release\romcrate.exe" -PassThru
+          $p = Start-Process "$env:GITHUB_WORKSPACE\target\release\romstacker.exe" -PassThru
           Start-Sleep 20
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -307,12 +307,12 @@ jobs:
           sleep 2
           tauri-driver &
           sleep 5
-          python tools/simulate/drive_gui.py "$GITHUB_WORKSPACE/target/release/romcrate" "$RUNNER_TEMP/sim/$ROMS_NAME" "$RUNNER_TEMP/sim/gui" "$RUNNER_TEMP/sim/import"
+          python tools/simulate/drive_gui.py "$GITHUB_WORKSPACE/target/release/romstacker" "$RUNNER_TEMP/sim/$ROMS_NAME" "$RUNNER_TEMP/sim/gui" "$RUNNER_TEMP/sim/import"
 
       - name: Launch the app (macOS — no WebDriver for macOS webviews, so launch + screenshot only)
         if: runner.os == 'macOS'
         run: |
-          ./target/release/romcrate > "$RUNNER_TEMP/sim/gui/app-output.log" 2>&1 &
+          ./target/release/romstacker > "$RUNNER_TEMP/sim/gui/app-output.log" 2>&1 &
           PID=$!
           sleep 20
           screencapture -x "$RUNNER_TEMP/sim/gui/01-first-launch.png" || echo "screencapture not permitted"
@@ -353,8 +353,8 @@ jobs:
           gh release download -R $env:GITHUB_REPOSITORY -p "*_x64-setup.exe" -D $env:RUNNER_TEMP
           $setup = Get-ChildItem $env:RUNNER_TEMP -Filter *_x64-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\RomCrate","$env:ProgramFiles\RomCrate","$env:LOCALAPPDATA\ShelfArt","$env:ProgramFiles\ShelfArt" -Include romcrate.exe,shelfart.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "installer did not put romcrate.exe where expected" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\RomStacker","$env:ProgramFiles\RomStacker","$env:LOCALAPPDATA\ShelfArt","$env:ProgramFiles\ShelfArt" -Include romstacker.exe,shelfart.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "installer did not put romstacker.exe where expected" }
           "installed at $($exe.FullName)"
           $p = Start-Process $exe.FullName -PassThru
           Start-Sleep 20
@@ -363,11 +363,13 @@ jobs:
           Stop-Process $p
 
   update:
+    # The last release is still called RomCrate: RomStacker must take over its
+    # settings, log, kept pictures and import history, and its saved choices.
     name: Update over the last release (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
           cache: npm
@@ -378,53 +380,69 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\old" | Out-Null
           gh release download -R $env:GITHUB_REPOSITORY -p "*_x64-setup.exe" -D "$env:RUNNER_TEMP\old"
           $setup = Get-ChildItem "$env:RUNNER_TEMP\old" -Filter *_x64-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\RomCrate","$env:ProgramFiles\RomCrate" -Include romcrate.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $exe = Get-ChildItem "$env:LOCALAPPDATA","$env:ProgramFiles" -Include romcrate.exe,romstacker.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $exe) { throw "the last release didn't install" }
           "old version: $($exe.VersionInfo.ProductVersion) at $($exe.FullName)"
+          $old = if ($exe.Name -eq "romcrate.exe") { "RomCrate" } else { "RomStacker" }
           $p = Start-Process $exe.FullName -PassThru; Start-Sleep 20; Stop-Process $p
-          # A user's own RomCrate files: settings, an import record, a kept picture.
-          New-Item -ItemType Directory -Force "$env:APPDATA\RomCrate" | Out-Null
-          '{"dataDir":null,"logEnabled":true}' | Set-Content -NoNewline "$env:APPDATA\RomCrate\location.json"
-          $k = "$env:LOCALAPPDATA\RomCrate\kept"
+          # A user's own files: settings, an import record, a kept picture.
+          New-Item -ItemType Directory -Force "$env:APPDATA\$old" | Out-Null
+          '{"dataDir":null,"logEnabled":true}' | Set-Content -NoNewline "$env:APPDATA\$old\location.json"
+          $k = "$env:LOCALAPPDATA\$old\kept"
           New-Item -ItemType Directory -Force "$k\import-history","$k\replaced-artwork\2026-01-01_000000" | Out-Null
           '{"op":"start","id":"2026-01-01_000000.000","moving":true,"dest":"D:\\ROMs"}' | Set-Content "$k\import-history\2026-01-01_000000.000.jsonl"
           '{"id":"2026-01-01_000000","kept":[],"replaced":0,"failed":[]}' | Set-Content "$k\replaced-artwork\2026-01-01_000000\manifest.json"
-          $files = Get-ChildItem "$env:APPDATA\RomCrate","$k" -Recurse -File | ForEach-Object { "$($_.FullName)|$((Get-FileHash $_.FullName).Hash)" }
+          # Recorded relative to the app's folder, so they can be found under the new name.
+          $files = foreach ($base in @("APPDATA","LOCALAPPDATA")) {
+            $root = Join-Path ([Environment]::GetEnvironmentVariable($base)) $old
+            Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "*\logs\*" } |
+              ForEach-Object { "$base|$($_.FullName.Substring($root.Length + 1))|$((Get-FileHash $_.FullName).Hash)" }
+          }
           $files | Set-Content "$env:RUNNER_TEMP\before.txt"
+          "OLD=$old" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           $web = "$env:LOCALAPPDATA\io.github.obamna1234.romcrate\EBWebView"
-          if (-not (Test-Path $web)) { throw "the old app didn't create its WebView data (where its settings live)" }
+          if (-not (Test-Path $web)) { throw "the old app didn't create its WebView data (where its saved choices live)" }
           "user files recorded: $($files.Count); WebView data at $web"
       - name: Build this version's installer
         shell: bash
         run: |
           npm ci
           npx tauri build --bundles nsis --config '{"version":"0.99.0"}'
-      - name: Install it over the old one and check nothing of the user's changed
+      - name: Install it, start it, and check everything of the user's came across
         shell: pwsh
         run: |
           $setup = Get-ChildItem target\release\bundle\nsis -Filter *_x64-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
-          $exes = @(Get-ChildItem "$env:LOCALAPPDATA\RomCrate","$env:ProgramFiles\RomCrate" -Include romcrate.exe -Recurse -ErrorAction SilentlyContinue)
-          if ($exes.Count -ne 1) { throw "expected one installed romcrate.exe, found $($exes.Count): $($exes.FullName -join ', ')" }
+          $exes = @(Get-ChildItem "$env:LOCALAPPDATA\RomStacker","$env:ProgramFiles\RomStacker" -Include romstacker.exe -Recurse -ErrorAction SilentlyContinue)
+          if ($exes.Count -ne 1) { throw "expected one installed romstacker.exe, found $($exes.Count): $($exes.FullName -join ', ')" }
           $v = $exes[0].VersionInfo.ProductVersion
-          if ($v -notlike "0.99.0*") { throw "the new version didn't replace the old one (still $v)" }
-          "PASS  updated in place to $v"
+          if ($v -notlike "0.99.0*") { throw "the new version isn't installed (found $v)" }
+          "PASS  RomStacker $v installed"
+          # First start: RomCrate's folders get the new name.
+          $p = Start-Process $exes[0].FullName -PassThru; Start-Sleep 20
+          if ($p.HasExited) { throw "FAIL  the new app exited within 20s (code $($p.ExitCode))" }
+          Stop-Process $p
+          "PASS  the new app starts and runs"
           $before = Get-Content "$env:RUNNER_TEMP\before.txt"
           foreach ($line in $before) {
-            $path, $hash = $line -split '\|'
-            if (-not (Test-Path $path)) { throw "FAIL  user file gone after the update: $path" }
+            $base, $rel, $hash = $line -split '\|'
+            $path = Join-Path (Join-Path ([Environment]::GetEnvironmentVariable($base)) "RomStacker") $rel
+            if (-not (Test-Path $path)) { throw "FAIL  user file not in RomStacker's folder after the update: $path" }
             if ((Get-FileHash $path).Hash -ne $hash) { throw "FAIL  user file changed by the update: $path" }
           }
-          "PASS  all $($before.Count) user files are still there, unchanged"
-          if (-not (Test-Path "$env:LOCALAPPDATA\io.github.obamna1234.romcrate\EBWebView")) { throw "FAIL  the app's saved settings (WebView data) are gone" }
-          "PASS  the app's saved settings (WebView data) are still there"
-          $p = Start-Process $exes[0].FullName -PassThru; Start-Sleep 20
-          if ($p.HasExited) { throw "FAIL  the updated app exited within 20s (code $($p.ExitCode))" }
-          Stop-Process $p
-          "PASS  the updated app starts and runs"
+          "PASS  all $($before.Count) user files are in RomStacker's folders, unchanged"
+          if ($env:OLD -eq "RomCrate") {
+            foreach ($b in @($env:APPDATA, $env:LOCALAPPDATA)) {
+              if (Test-Path "$b\RomCrate\kept") { throw "FAIL  RomCrate's folder is still there next to RomStacker's: $b\RomCrate" }
+            }
+            "PASS  RomCrate's folders were renamed, not copied"
+          }
+          if (-not (Test-Path "$env:LOCALAPPDATA\io.github.obamna1234.romcrate\EBWebView")) { throw "FAIL  the app's saved choices (WebView data) are gone" }
+          "PASS  the app's saved choices (WebView data) are still there"
 
   update-unix:
     name: Update over the last release (${{ matrix.os }})
@@ -437,8 +455,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
           cache: npm
@@ -459,27 +477,35 @@ jobs:
             gh release download -R "$GITHUB_REPOSITORY" -p "*_amd64.deb" -D "$O"
             sudo apt-get install -y -q "$O"/*.deb
             APP=$(dpkg -L "$(dpkg-deb -f "$O"/*.deb Package)" | grep -E '/bin/[^/]+$' | head -1)
-            CONF="$HOME/.config/RomCrate"; DATA="$HOME/.local/share/RomCrate"; WEB="$HOME/.local/share/io.github.obamna1234.romcrate"
+            case "$APP" in *romcrate*) OLD=RomCrate;; *) OLD=RomStacker;; esac
+            CONF="$HOME/.config/$OLD"; DATA="$HOME/.local/share/$OLD"; WEB="$HOME/.local/share/io.github.obamna1234.romcrate"
             (xvfb-run -a "$APP" & echo $! > "$O/pid"; sleep 20; pkill -f "$APP" || true) || true
           else
             gh release download -R "$GITHUB_REPOSITORY" -p "*_universal.dmg" -D "$O"
             V=$(hdiutil attach -nobrowse "$O"/*.dmg | tail -1 | cut -f3-)
             cp -R "$V"/*.app /Applications/
             hdiutil detach "$V"
-            APP=$(ls -d /Applications/RomCrate.app/Contents/MacOS/* | head -1)
-            CONF="$HOME/Library/Application Support/RomCrate"; DATA="$CONF"; WEB="$HOME/Library/WebKit/io.github.obamna1234.romcrate"
+            APP=$(ls -d /Applications/*.app/Contents/MacOS/* | grep -iE 'romcrate|romstacker' | head -1)
+            case "$APP" in *RomCrate*) OLD=RomCrate;; *) OLD=RomStacker;; esac
+            CONF="$HOME/Library/Application Support/$OLD"; DATA="$CONF"; WEB="$HOME/Library/WebKit/io.github.obamna1234.romcrate"
             "$APP" & P=$!; sleep 20; kill $P || true
           fi
-          echo "old app: $APP"
+          echo "old app: $APP ($OLD)"
           mkdir -p "$CONF" "$DATA/kept/import-history" "$DATA/kept/replaced-artwork/2026-01-01_000000"
           printf '{"dataDir":null,"logEnabled":true}' > "$CONF/location.json"
           printf '{"op":"start","id":"2026-01-01_000000.000","moving":true,"dest":"/ROMs"}\n' > "$DATA/kept/import-history/2026-01-01_000000.000.jsonl"
           printf '{"id":"2026-01-01_000000","kept":[],"replaced":0,"failed":[]}' > "$DATA/kept/replaced-artwork/2026-01-01_000000/manifest.json"
-          find "$CONF" "$DATA" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$RUNNER_TEMP/before.txt"
+          # Recorded relative to the app's folder, so they can be found under the new name.
+          : > "$RUNNER_TEMP/before.txt"
+          for root in "$CONF" "$DATA"; do
+            parent=$(dirname "$root"); rel=${parent#"$HOME"/}
+            (cd "$root" && find . -type f ! -path './logs/*' -print0 | sort -z | xargs -0 -r shasum -a 256 | sed "s|  ./|  $rel/RomStacker/|") >> "$RUNNER_TEMP/before.txt"
+          done
+          sort -u -o "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/before.txt"
           echo "user files recorded: $(wc -l < "$RUNNER_TEMP/before.txt")"
-          if [ -d "$WEB" ]; then echo "WEB=$WEB" >> "$GITHUB_ENV"; echo "app's saved settings (WebView data) at $WEB"; else echo "NOTE  no WebView data folder at $WEB after the first start"; fi
-          echo "APP=$APP" >> "$GITHUB_ENV"
-      - name: Build this version and install it over the old one
+          if [ -d "$WEB" ]; then echo "WEB=$WEB" >> "$GITHUB_ENV"; echo "app's saved choices (WebView data) at $WEB"; else echo "NOTE  no WebView data folder at $WEB after the first start"; fi
+          echo "OLD=$OLD" >> "$GITHUB_ENV"; echo "CONF_PARENT=$(dirname "$CONF")" >> "$GITHUB_ENV"; echo "DATA_PARENT=$(dirname "$DATA")" >> "$GITHUB_ENV"
+      - name: Build this version and install it
         run: |
           set -e
           npm ci
@@ -487,19 +513,30 @@ jobs:
             npx tauri build --bundles deb --config '{"version":"0.99.0"}'
             sudo apt-get install -y -q ./target/release/bundle/deb/*.deb
             v=$(dpkg-deb -f target/release/bundle/deb/*.deb Package | xargs dpkg-query -W -f '${Version}')
+            APP=$(dpkg -L "$(dpkg-deb -f target/release/bundle/deb/*.deb Package)" | grep -E '/bin/[^/]+$' | head -1)
           else
             npx tauri build --bundles app --config '{"version":"0.99.0"}'
-            # What dragging the new app onto the old one in Applications does: replace the bundle.
-            rm -rf /Applications/RomCrate.app
-            cp -R target/release/bundle/macos/RomCrate.app /Applications/
-            v=$(defaults read /Applications/RomCrate.app/Contents/Info.plist CFBundleShortVersionString)
+            rm -rf /Applications/RomStacker.app
+            cp -R target/release/bundle/macos/RomStacker.app /Applications/
+            v=$(defaults read /Applications/RomStacker.app/Contents/Info.plist CFBundleShortVersionString)
+            APP=$(ls -d /Applications/RomStacker.app/Contents/MacOS/* | head -1)
           fi
-          case "$v" in 0.99.0*) echo "PASS  updated in place to $v";; *) echo "FAIL  still $v"; exit 1;; esac
-      - name: Check nothing of the user's changed and the app starts
+          case "$v" in 0.99.0*) echo "PASS  RomStacker $v installed";; *) echo "FAIL  found $v"; exit 1;; esac
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Start it and check everything of the user's came across
         run: |
-          shasum -a 256 -c "$RUNNER_TEMP/before.txt" && echo "PASS  all $(wc -l < "$RUNNER_TEMP/before.txt") user files are still there, unchanged"
-          if [ -n "$WEB" ]; then [ -d "$WEB" ] && echo "PASS  the app's saved settings (WebView data) are still there" || { echo "FAIL  WebView data gone"; exit 1; }; fi
+          # First start: RomCrate's folders get the new name.
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$APP" & else "$APP" & fi
           sleep 20
-          pgrep -f "$APP" >/dev/null && echo "PASS  the updated app starts and runs" || { echo "FAIL  the updated app exited within 20s"; exit 1; }
+          pgrep -f "$APP" >/dev/null && echo "PASS  the new app starts and runs" || { echo "FAIL  the new app exited within 20s"; exit 1; }
           pkill -f "$APP" || true
+          sleep 2
+          cd "$HOME"
+          shasum -a 256 -c "$RUNNER_TEMP/before.txt" && echo "PASS  all $(wc -l < "$RUNNER_TEMP/before.txt") user files are in RomStacker's folders, unchanged"
+          if [ "$OLD" = RomCrate ]; then
+            for d in "$CONF_PARENT/RomCrate/location.json" "$DATA_PARENT/RomCrate/kept"; do
+              [ -e "$d" ] && { echo "FAIL  RomCrate's folder is still there next to RomStacker's: $d"; exit 1; }
+            done
+            echo "PASS  RomCrate's folders were renamed, not copied"
+          fi
+          if [ -n "$WEB" ]; then [ -d "$WEB" ] && echo "PASS  the app's saved choices (WebView data) are still there" || { echo "FAIL  WebView data gone"; exit 1; }; fi
