@@ -2,15 +2,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use base64::Engine;
-use romcrate_core::identify::Identifier;
-use romcrate_core::import::{self, ImportOptions, ImportPlan, Mode};
-use romcrate_core::launchers::{self, LauncherInfo, LauncherKind};
-use romcrate_core::net::SafeClient;
-use romcrate_core::scan::{self, Library};
-use romcrate_core::screenscraper::{self, ScreenScraper};
-use romcrate_core::source::default_cache_dir;
-use romcrate_core::systems::{self, System};
-use romcrate_core::{ArtKind, Event, Libretro, ScrapeConfig, Sources};
+use romstacker_core::identify::Identifier;
+use romstacker_core::import::{self, ImportOptions, ImportPlan, Mode};
+use romstacker_core::launchers::{self, LauncherInfo, LauncherKind};
+use romstacker_core::net::SafeClient;
+use romstacker_core::scan::{self, Library};
+use romstacker_core::screenscraper::{self, ScreenScraper};
+use romstacker_core::source::default_cache_dir;
+use romstacker_core::systems::{self, System};
+use romstacker_core::{ArtKind, Event, Libretro, ScrapeConfig, Sources};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -24,7 +24,7 @@ struct AppState {
     library: Mutex<Library>,
     cancel: Mutex<Option<Arc<AtomicBool>>>,
     running: Arc<AtomicBool>,
-    /// Files RomCrate produced or found this session; only these can be previewed.
+    /// Files RomStacker produced or found this session; only these can be previewed.
     previewable: Arc<Mutex<HashSet<PathBuf>>>,
     /// Folders the user chose this session; only these can be opened in the file manager.
     openable: Mutex<HashSet<PathBuf>>,
@@ -32,14 +32,14 @@ struct AppState {
     /// interface can't ask for arbitrary files to be copied or moved.
     import_plan: Mutex<Option<ImportPlan>>,
     /// The last "send to handheld" plan (serial + files). Sending only acts on this.
-    send_plan: Mutex<Option<(String, romcrate_core::adb::SendPlan)>>,
-    settings_plan: Mutex<Option<(String, romcrate_core::gamesettings::SettingsPlan)>>,
+    send_plan: Mutex<Option<(String, romstacker_core::adb::SendPlan)>>,
+    settings_plan: Mutex<Option<(String, romstacker_core::gamesettings::SettingsPlan)>>,
     /// The play mode the current settings plan is for (screen, controller).
     pending_mode: Mutex<Option<(String, String)>>,
     /// Pictures offered next to yours in the last artwork run ("ask me").
-    review: Arc<Mutex<Vec<romcrate_core::review::ReviewItem>>>,
+    review: Arc<Mutex<Vec<romstacker_core::review::ReviewItem>>>,
     /// Artwork for games on the handheld: the staged copy, its library, the serial.
-    handheld: Mutex<Option<(String, romcrate_core::handheld_art::Staging, Library)>>,
+    handheld: Mutex<Option<(String, romstacker_core::handheld_art::Staging, Library)>>,
 }
 
 #[derive(Serialize)]
@@ -47,7 +47,7 @@ struct AppState {
 struct KindInfo {
     id: ArtKind,
     label: &'static str,
-    /// "free" (libretro), "extras" (ScreenScraper), "generated" (made by RomCrate), "free+generated"
+    /// "free" (libretro), "extras" (ScreenScraper), "generated" (made by RomStacker), "free+generated"
     source: &'static str,
 }
 
@@ -61,7 +61,7 @@ struct Catalog {
     size_presets: Vec<(&'static str, &'static str, f32)>,
     screenscraper_available: bool,
     cache_dir: String,
-    launch_profiles: Vec<romcrate_core::launch::LaunchProfile>,
+    launch_profiles: Vec<romstacker_core::launch::LaunchProfile>,
     devices: Vec<DeviceInfo>,
 }
 
@@ -69,7 +69,7 @@ struct Catalog {
 #[serde(rename_all = "camelCase")]
 struct DeviceInfo {
     #[serde(flatten)]
-    device: romcrate_core::devices::Device,
+    device: romstacker_core::devices::Device,
     size_preset: &'static str,
     launch_platform: Option<&'static str>,
 }
@@ -98,8 +98,8 @@ fn get_catalog() -> Catalog {
         size_presets: launchers::size_presets(),
         screenscraper_available: screenscraper::available(),
         cache_dir: default_cache_dir().to_string_lossy().to_string(),
-        launch_profiles: romcrate_core::launch::db().profiles.clone(),
-        devices: romcrate_core::devices::all()
+        launch_profiles: romstacker_core::launch::db().profiles.clone(),
+        devices: romstacker_core::devices::all()
             .iter()
             .map(|d| DeviceInfo {
                 device: d.clone(),
@@ -121,7 +121,7 @@ async fn scan_library(
     let app2 = app.clone();
     let (roots, errors) = tokio::task::spawn_blocking(move || {
         let last = std::sync::Mutex::new(std::time::Instant::now());
-        romcrate_core::archive::prepare_roots(&roots, &|p| {
+        romstacker_core::archive::prepare_roots(&roots, &|p| {
             let mut l = last.lock().unwrap();
             if l.elapsed().as_millis() > 150 || p.done_bytes == p.total_bytes {
                 *l = std::time::Instant::now();
@@ -197,19 +197,19 @@ async fn start_scrape(
     let mut config = config;
     // Only ever run the Real-ESRGAN program, never an arbitrary executable.
     if let Some(bin) = &config.ai_binary {
-        if !romcrate_core::imaging::is_esrgan_binary(bin) {
+        if !romstacker_core::imaging::is_esrgan_binary(bin) {
             config.ai_binary = None;
         }
     }
     if let Some(f) = &config.folder {
         state.openable.lock().unwrap().insert(f.clone());
     }
-    // "Ask me": RomCrate's versions of art you already have go to its own folder
+    // "Ask me": RomStacker's versions of art you already have go to its own folder
     // (never a folder the window names).
     config.review_dir = None;
     state.review.lock().unwrap().clear();
     if config.ask_existing {
-        let dir = romcrate_core::review::review_dir(&romcrate_core::datadir::keep_dir());
+        let dir = romstacker_core::review::review_dir(&romstacker_core::datadir::keep_dir());
         let _ = std::fs::remove_dir_all(&dir);
         config.review_dir = Some(dir);
     }
@@ -240,7 +240,7 @@ async fn start_scrape(
         None
     };
     let sources = Arc::new(Sources {
-        launchbox: Some(romcrate_core::launchbox::LaunchBox::new(
+        launchbox: Some(romstacker_core::launchbox::LaunchBox::new(
             client.clone(),
             &cache,
         )),
@@ -252,7 +252,7 @@ async fn start_scrape(
     let previewable = state.previewable.clone();
     let review = state.review.clone();
     let app2 = app.clone();
-    let emit: romcrate_core::scrape::Emit = Arc::new(move |e: Event| {
+    let emit: romstacker_core::scrape::Emit = Arc::new(move |e: Event| {
         if let Event::GameDone {
             preview,
             review: offered,
@@ -269,9 +269,9 @@ async fn start_scrape(
             }
             review.lock().unwrap().extend(offered.iter().cloned());
         }
-        if let Some(line) = romcrate_core::activity::describe(&e) {
-            romcrate_core::activity::append(
-                &romcrate_core::activity::log_dir(),
+        if let Some(line) = romstacker_core::activity::describe(&e) {
+            romstacker_core::activity::append(
+                &romstacker_core::activity::log_dir(),
                 "Artwork",
                 &[line],
             );
@@ -280,7 +280,7 @@ async fn start_scrape(
     });
     let running = state.running.clone();
     tauri::async_runtime::spawn(async move {
-        romcrate_core::run_scrape(lib, selected, config, sources, cancel, emit).await;
+        romstacker_core::run_scrape(lib, selected, config, sources, cancel, emit).await;
         running.store(false, Ordering::SeqCst);
     });
     Ok(())
@@ -290,7 +290,7 @@ async fn start_scrape(
 #[tauri::command]
 async fn write_launch_lines(
     roots: Vec<String>,
-    launch: romcrate_core::launch::LaunchChoice,
+    launch: romstacker_core::launch::LaunchChoice,
 ) -> Result<Vec<String>, String> {
     let roots: Vec<PathBuf> = roots
         .into_iter()
@@ -304,10 +304,10 @@ async fn write_launch_lines(
         return Err("Choose where you run Pegasus first".into());
     }
     tokio::task::spawn_blocking(move || {
-        let lib = romcrate_core::scan::scan_roots(&roots);
-        let notes = romcrate_core::launchers::write_launch_lines(&lib, &launch);
-        romcrate_core::activity::append(
-            &romcrate_core::activity::log_dir(),
+        let lib = romstacker_core::scan::scan_roots(&roots);
+        let notes = romstacker_core::launchers::write_launch_lines(&lib, &launch);
+        romstacker_core::activity::append(
+            &romstacker_core::activity::log_dir(),
             "Pegasus launch lines",
             &notes,
         );
@@ -321,7 +321,7 @@ async fn write_launch_lines(
 /// packages, damaged N64 ROMs, disc formats that need converting and PC copy
 /// protection. Reads only.
 #[tauri::command]
-async fn check_files(paths: Vec<String>) -> Result<romcrate_core::preflight::Report, String> {
+async fn check_files(paths: Vec<String>) -> Result<romstacker_core::preflight::Report, String> {
     let paths: Vec<PathBuf> = paths
         .into_iter()
         .map(PathBuf::from)
@@ -331,13 +331,13 @@ async fn check_files(paths: Vec<String>) -> Result<romcrate_core::preflight::Rep
         return Err("Choose a folder to check first".into());
     }
     let report =
-        tokio::task::spawn_blocking(move || romcrate_core::preflight::check(&paths, &|_| {}))
+        tokio::task::spawn_blocking(move || romstacker_core::preflight::check(&paths, &|_| {}))
             .await
             .map_err(|e| e.to_string())?;
     let mut lines: Vec<String> = report
         .findings
         .iter()
-        .filter(|f| f.severity != romcrate_core::preflight::Severity::Info)
+        .filter(|f| f.severity != romstacker_core::preflight::Severity::Info)
         .map(|f| {
             format!(
                 "{:?}: {} — {}\n{}",
@@ -352,8 +352,8 @@ async fn check_files(paths: Vec<String>) -> Result<romcrate_core::preflight::Rep
         "Checked {} files: {} problems, {} warnings",
         report.files_checked, report.errors, report.warnings
     ));
-    romcrate_core::activity::append(
-        &romcrate_core::activity::log_dir(),
+    romstacker_core::activity::append(
+        &romstacker_core::activity::log_dir(),
         "Check my files",
         &lines,
     );
@@ -379,7 +379,7 @@ async fn plan_import(
     let app2 = app.clone();
     let (sources, errors) = tokio::task::spawn_blocking(move || {
         let last = std::sync::Mutex::new(std::time::Instant::now());
-        romcrate_core::archive::prepare_roots(&sources, &|p| {
+        romstacker_core::archive::prepare_roots(&sources, &|p| {
             let mut l = last.lock().unwrap();
             if l.elapsed().as_millis() > 150 || p.done_bytes == p.total_bytes {
                 *l = std::time::Instant::now();
@@ -434,7 +434,7 @@ async fn start_import(
     let exclude: HashSet<usize> = exclude.into_iter().collect();
     tauri::async_runtime::spawn_blocking(move || {
         let last = Mutex::new(std::time::Instant::now());
-        let log_dir = romcrate_core::importlog::default_dir();
+        let log_dir = romstacker_core::importlog::default_dir();
         let summary = import::execute_logged(
             &plan,
             &assign,
@@ -455,8 +455,8 @@ async fn start_import(
                 }
                 match &e {
                     import::ImportEvent::ItemDone { ok, message, .. } => {
-                        romcrate_core::activity::append(
-                            &romcrate_core::activity::log_dir(),
+                        romstacker_core::activity::append(
+                            &romstacker_core::activity::log_dir(),
                             "Import",
                             &[format!("{} {message}", if *ok { "OK" } else { "FAILED" })],
                         )
@@ -475,8 +475,8 @@ async fn start_import(
                             }
                         )];
                         l.extend(summary.errors.iter().cloned());
-                        romcrate_core::activity::append(
-                            &romcrate_core::activity::log_dir(),
+                        romstacker_core::activity::append(
+                            &romstacker_core::activity::log_dir(),
                             "Import",
                             &l,
                         );
@@ -509,7 +509,7 @@ async fn thumbnail(path: String, state: State<'_, AppState>) -> Result<String, S
     }
     tokio::task::spawn_blocking(move || -> Result<String, String> {
         let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
-        let img = romcrate_core::imaging::decode_validated(&bytes).map_err(|e| e.to_string())?;
+        let img = romstacker_core::imaging::decode_validated(&bytes).map_err(|e| e.to_string())?;
         let t = img.thumbnail(220, 220);
         let mut out = Vec::new();
         t.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
@@ -575,9 +575,9 @@ fn cache_size() -> u64 {
 
 #[tauri::command]
 fn clear_cache() -> Result<(), String> {
-    // Only the downloads: never the log or RomCrate's kept pictures and import
+    // Only the downloads: never the log or RomStacker's kept pictures and import
     // records (on Windows they sit inside the same folder by default).
-    romcrate_core::datadir::clear_downloads().map_err(|e| e.to_string())
+    romstacker_core::datadir::clear_downloads().map_err(|e| e.to_string())
 }
 
 /// Ask where to save the "missing games" report and write it. The path comes
@@ -589,7 +589,7 @@ async fn save_missing_report(app: AppHandle, text: String) -> Result<bool, Strin
         .dialog()
         .file()
         .set_title("Save missing games list")
-        .set_file_name("romcrate-missing.txt")
+        .set_file_name("romstacker-missing.txt")
         .add_filter("Text", &["txt"])
         .blocking_save_file()
     else {
@@ -624,12 +624,12 @@ fn open_folder(app: AppHandle, path: String, state: State<'_, AppState>) -> Resu
 /// Where the activity log lives (shown in Settings).
 #[tauri::command]
 fn log_info() -> serde_json::Value {
-    use romcrate_core::datadir;
-    let dir = romcrate_core::activity::log_dir();
+    use romstacker_core::datadir;
+    let dir = romstacker_core::activity::log_dir();
     let loc = datadir::location();
     serde_json::json!({
         "dir": dir.to_string_lossy(),
-        "today": romcrate_core::activity::today_file(&dir).to_string_lossy(),
+        "today": romstacker_core::activity::today_file(&dir).to_string_lossy(),
         "dataDir": loc.data_dir.as_ref().map(|d| d.to_string_lossy().to_string()),
         "defaultLogDir": datadir::default_log_dir().to_string_lossy(),
         "defaultCacheDir": datadir::default_cache_dir().to_string_lossy(),
@@ -642,18 +642,18 @@ fn log_info() -> serde_json::Value {
 #[tauri::command]
 async fn set_data_dir(path: Option<String>) -> Result<Vec<String>, String> {
     let notes = tokio::task::spawn_blocking(move || {
-        romcrate_core::datadir::set_data_dir(path.map(PathBuf::from))
+        romstacker_core::datadir::set_data_dir(path.map(PathBuf::from))
     })
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
-    romcrate_core::activity::append(
-        &romcrate_core::activity::log_dir(),
+    romstacker_core::activity::append(
+        &romstacker_core::activity::log_dir(),
         "Settings",
         &[
             vec![format!(
-                "RomCrate's folder is now {}",
-                romcrate_core::datadir::log_dir()
+                "RomStacker's folder is now {}",
+                romstacker_core::datadir::log_dir()
                     .parent()
                     .unwrap_or(Path::new(""))
                     .display()
@@ -667,7 +667,7 @@ async fn set_data_dir(path: Option<String>) -> Result<Vec<String>, String> {
 
 #[tauri::command]
 fn set_log_enabled(on: bool) -> Result<(), String> {
-    romcrate_core::datadir::set_log_enabled(on).map_err(|e| e.to_string())
+    romstacker_core::datadir::set_log_enabled(on).map_err(|e| e.to_string())
 }
 
 /// Open today's log as a text file (an empty one with a heading if nothing
@@ -675,11 +675,11 @@ fn set_log_enabled(on: bool) -> Result<(), String> {
 #[tauri::command]
 fn open_log_file(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let dir = romcrate_core::activity::log_dir();
+    let dir = romstacker_core::activity::log_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let f = romcrate_core::activity::today_file(&dir);
+    let f = romstacker_core::activity::today_file(&dir);
     if !f.exists() {
-        std::fs::write(&f, "RomCrate activity log — nothing logged yet today.\n")
+        std::fs::write(&f, "RomStacker activity log — nothing logged yet today.\n")
             .map_err(|e| e.to_string())?;
     }
     app.opener()
@@ -692,10 +692,10 @@ fn open_log_file(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn save_problem_report(app: AppHandle) -> Result<String, String> {
     use tauri_plugin_opener::OpenerExt;
-    let dir = romcrate_core::activity::log_dir();
+    let dir = romstacker_core::activity::log_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let text = romcrate_core::activity::problem_report(&dir, env!("CARGO_PKG_VERSION"));
-    let f = romcrate_core::activity::report_file(&dir);
+    let text = romstacker_core::activity::problem_report(&dir, env!("CARGO_PKG_VERSION"));
+    let f = romstacker_core::activity::report_file(&dir);
     std::fs::write(&f, text).map_err(|e| e.to_string())?;
     app.opener()
         .open_path(f.to_string_lossy().to_string(), None::<&str>)
@@ -705,26 +705,26 @@ fn save_problem_report(app: AppHandle) -> Result<String, String> {
 
 // ---------------------------------------------------------------- send to handheld
 
-fn find_adb() -> Result<romcrate_core::adb::Adb, String> {
-    romcrate_core::adb::Adb::find()
+fn find_adb() -> Result<romstacker_core::adb::Adb, String> {
+    romstacker_core::adb::Adb::find()
         .map(|(a, _)| a)
         .ok_or_else(|| "Android's USB tool isn't installed yet".to_string())
 }
 
 #[tauri::command]
 async fn adb_status() -> serde_json::Value {
-    let st = tokio::task::spawn_blocking(romcrate_core::adb::Adb::status)
+    let st = tokio::task::spawn_blocking(romstacker_core::adb::Adb::status)
         .await
         .ok();
-    serde_json::json!({ "status": st, "termsUrl": romcrate_core::adb::TERMS_URL })
+    serde_json::json!({ "status": st, "termsUrl": romstacker_core::adb::TERMS_URL })
 }
 
 /// Download Google's platform-tools (checked against Google's checksum).
 #[tauri::command]
 async fn adb_install(app: AppHandle) -> Result<String, String> {
-    let client = romcrate_core::net::SafeClient::new().map_err(|e| e.to_string())?;
+    let client = romstacker_core::net::SafeClient::new().map_err(|e| e.to_string())?;
     let app2 = app.clone();
-    let exe = romcrate_core::adb::install(&client, &move |done, total| {
+    let exe = romstacker_core::adb::install(&client, &move |done, total| {
         let _ = app2.emit(
             "adb-install-progress",
             serde_json::json!({ "done": done, "total": total }),
@@ -732,8 +732,8 @@ async fn adb_install(app: AppHandle) -> Result<String, String> {
     })
     .await
     .map_err(|e| e.to_string())?;
-    romcrate_core::activity::append(
-        &romcrate_core::activity::log_dir(),
+    romstacker_core::activity::append(
+        &romstacker_core::activity::log_dir(),
         "Send to handheld",
         &[format!(
             "Downloaded Android's USB tool (platform-tools) from Google, checksum OK: {}",
@@ -744,7 +744,7 @@ async fn adb_install(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn adb_devices() -> Result<Vec<romcrate_core::adb::Device>, String> {
+async fn adb_devices() -> Result<Vec<romstacker_core::adb::Device>, String> {
     let adb = find_adb()?;
     tokio::task::spawn_blocking(move || adb.devices())
         .await
@@ -753,7 +753,7 @@ async fn adb_devices() -> Result<Vec<romcrate_core::adb::Device>, String> {
 }
 
 #[tauri::command]
-async fn adb_volumes(serial: String) -> Result<Vec<romcrate_core::adb::Volume>, String> {
+async fn adb_volumes(serial: String) -> Result<Vec<romstacker_core::adb::Volume>, String> {
     let adb = find_adb()?;
     tokio::task::spawn_blocking(move || adb.volumes(&serial))
         .await
@@ -765,9 +765,9 @@ async fn adb_volumes(serial: String) -> Result<Vec<romcrate_core::adb::Volume>, 
 #[tauri::command]
 async fn send_plan(
     serial: String,
-    targets: Vec<romcrate_core::adb::Target>,
+    targets: Vec<romstacker_core::adb::Target>,
     state: State<'_, AppState>,
-) -> Result<romcrate_core::adb::SendPlan, String> {
+) -> Result<romstacker_core::adb::SendPlan, String> {
     let known: HashSet<PathBuf> = state
         .library
         .lock()
@@ -791,7 +791,7 @@ async fn send_plan(
             adb.can_write(&serial2, v)?;
         }
         let mut err = None;
-        let plan = romcrate_core::adb::plan(&targets, &vols, &mut |d| {
+        let plan = romstacker_core::adb::plan(&targets, &vols, &mut |d| {
             adb.list_files(&serial2, d).unwrap_or_else(|e| {
                 err.get_or_insert(e.to_string());
                 Default::default()
@@ -826,8 +826,8 @@ async fn start_send(app: AppHandle, state: State<'_, AppState>) -> Result<(), St
     let running = state.running.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let log = |l: String| {
-            romcrate_core::activity::append(
-                &romcrate_core::activity::log_dir(),
+            romstacker_core::activity::append(
+                &romstacker_core::activity::log_dir(),
                 "Send to handheld",
                 &[l],
             )
@@ -835,7 +835,7 @@ async fn start_send(app: AppHandle, state: State<'_, AppState>) -> Result<(), St
         log(format!(
             "Started: {} files ({}) to {serial}; {} already there, {} left alone (different file with the same name on the handheld)",
             plan.files.len(),
-            romcrate_core::archive::human(plan.files.iter().map(|f| f.bytes).sum()),
+            romstacker_core::archive::human(plan.files.iter().map(|f| f.bytes).sum()),
             plan.already_there,
             plan.conflicts.len()
         ));
@@ -847,17 +847,17 @@ async fn start_send(app: AppHandle, state: State<'_, AppState>) -> Result<(), St
         for n in &plan.notes {
             log(n.clone());
         }
-        romcrate_core::adb::send(
+        romstacker_core::adb::send(
             &adb,
             &serial,
             &plan,
             &|e| {
                 match &e {
-                    romcrate_core::adb::SendEvent::File { remote, ok, message, .. } => log(format!(
+                    romstacker_core::adb::SendEvent::File { remote, ok, message, .. } => log(format!(
                         "{} {remote} — {message}",
                         if *ok { "OK" } else { "FAILED" }
                     )),
-                    romcrate_core::adb::SendEvent::Finished { summary } => log(format!(
+                    romstacker_core::adb::SendEvent::Finished { summary } => log(format!(
                         "Finished: {} copied ({} checked by checksum), {} failed, {} already there{}",
                         summary.copied,
                         summary.verified,
@@ -878,12 +878,12 @@ async fn start_send(app: AppHandle, state: State<'_, AppState>) -> Result<(), St
 
 // ---------------------------------------------------------------- game settings
 
-fn device_systems(adb: &romcrate_core::adb::Adb, serial: &str) -> Vec<String> {
+fn device_systems(adb: &romstacker_core::adb::Adb, serial: &str) -> Vec<String> {
     adb.volumes(serial)
         .unwrap_or_default()
         .iter()
         .flat_map(|v| v.console_folders.iter())
-        .filter_map(|f| romcrate_core::systems::detect_from_folder(f).map(|s| s.id.to_string()))
+        .filter_map(|f| romstacker_core::systems::detect_from_folder(f).map(|s| s.id.to_string()))
         .collect()
 }
 
@@ -895,7 +895,7 @@ async fn settings_plan(
     systems: Vec<String>,
     styles: Option<std::collections::BTreeMap<String, String>>,
     state: State<'_, AppState>,
-) -> Result<romcrate_core::gamesettings::SettingsPlan, String> {
+) -> Result<romstacker_core::gamesettings::SettingsPlan, String> {
     let styles = styles.unwrap_or_default();
     let adb = find_adb()?;
     let s2 = serial.clone();
@@ -904,11 +904,11 @@ async fn settings_plan(
         all.extend(device_systems(&adb, &s2));
         all.sort();
         all.dedup();
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &s2,
         };
-        romcrate_core::gamesettings::plan_styled(&mut dev, &all, &styles)
+        romstacker_core::gamesettings::plan_styled(&mut dev, &all, &styles)
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -917,14 +917,14 @@ async fn settings_plan(
 }
 
 /// Console folders on the handheld: (system id, folder).
-fn device_console_dirs(adb: &romcrate_core::adb::Adb, serial: &str) -> Vec<(String, String)> {
+fn device_console_dirs(adb: &romstacker_core::adb::Adb, serial: &str) -> Vec<(String, String)> {
     adb.volumes(serial)
         .unwrap_or_default()
         .iter()
         .flat_map(|v| {
             let roms = v.roms_dir.clone();
             v.console_folders.iter().filter_map(move |f| {
-                let sys = romcrate_core::systems::detect_from_folder(f)?;
+                let sys = romstacker_core::systems::detect_from_folder(f)?;
                 Some((
                     sys.id.to_string(),
                     format!("{}/{}/{f}", v.path, roms.as_deref()?),
@@ -936,15 +936,15 @@ fn device_console_dirs(adb: &romcrate_core::adb::Adb, serial: &str) -> Vec<(Stri
 
 /// Games on the handheld that can have a picture style of their own.
 #[tauri::command]
-async fn style_games(serial: String) -> Result<Vec<romcrate_core::picstyle::StyleGame>, String> {
+async fn style_games(serial: String) -> Result<Vec<romstacker_core::picstyle::StyleGame>, String> {
     let adb = find_adb()?;
     tokio::task::spawn_blocking(move || {
         let dirs = device_console_dirs(&adb, &serial);
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &serial,
         };
-        romcrate_core::picstyle::games(&mut dev, &dirs)
+        romstacker_core::picstyle::games(&mut dev, &dirs)
     })
     .await
     .map_err(|e| e.to_string())
@@ -954,18 +954,18 @@ async fn style_games(serial: String) -> Result<Vec<romcrate_core::picstyle::Styl
 #[tauri::command]
 async fn style_apply(
     serial: String,
-    picks: Vec<romcrate_core::picstyle::Pick>,
-) -> Result<romcrate_core::gamesettings::ApplyResult, String> {
+    picks: Vec<romstacker_core::picstyle::Pick>,
+) -> Result<romstacker_core::gamesettings::ApplyResult, String> {
     let adb = find_adb()?;
     let res = tokio::task::spawn_blocking(move || {
         // Only games that are really on the handheld.
         let dirs = device_console_dirs(&adb, &serial);
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &serial,
         };
         let known: std::collections::HashSet<String> =
-            romcrate_core::picstyle::games(&mut dev, &dirs)
+            romstacker_core::picstyle::games(&mut dev, &dirs)
                 .into_iter()
                 .map(|g| g.file)
                 .collect();
@@ -973,7 +973,7 @@ async fn style_apply(
             .into_iter()
             .filter(|p| known.contains(&p.file))
             .collect();
-        romcrate_core::picstyle::apply(&mut dev, &picks)
+        romstacker_core::picstyle::apply(&mut dev, &picks)
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -991,8 +991,8 @@ async fn style_apply(
 }
 
 fn log_settings(task_lines: &[String]) {
-    romcrate_core::activity::append(
-        &romcrate_core::activity::log_dir(),
+    romstacker_core::activity::append(
+        &romstacker_core::activity::log_dir(),
         "Game settings",
         task_lines,
     );
@@ -1002,7 +1002,7 @@ fn log_settings(task_lines: &[String]) {
 async fn settings_apply(
     ids: Vec<String>,
     state: State<'_, AppState>,
-) -> Result<romcrate_core::gamesettings::ApplyResult, String> {
+) -> Result<romstacker_core::gamesettings::ApplyResult, String> {
     let (serial, plan) = state
         .settings_plan
         .lock()
@@ -1011,11 +1011,11 @@ async fn settings_apply(
         .ok_or("Check your emulators first")?;
     let adb = find_adb()?;
     let res = tokio::task::spawn_blocking(move || {
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &serial,
         };
-        romcrate_core::gamesettings::apply(&mut dev, &plan, &ids)
+        romstacker_core::gamesettings::apply(&mut dev, &plan, &ids)
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -1037,18 +1037,18 @@ async fn settings_apply(
 async fn settings_undo(
     serial: String,
     systems: Vec<String>,
-) -> Result<romcrate_core::gamesettings::ApplyResult, String> {
+) -> Result<romstacker_core::gamesettings::ApplyResult, String> {
     let adb = find_adb()?;
     let res = tokio::task::spawn_blocking(move || {
         let mut all = systems;
         all.extend(device_systems(&adb, &serial));
         all.sort();
         all.dedup();
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &serial,
         };
-        romcrate_core::gamesettings::undo(&mut dev, &all)
+        romstacker_core::gamesettings::undo(&mut dev, &all)
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -1068,13 +1068,13 @@ async fn settings_undo(
 // ---------------------------------------------------------------- per-game settings
 
 /// Every game on the handheld that can have its own resolution setting, with
-/// its current value and RomCrate's suggestion.
+/// its current value and RomStacker's suggestion.
 #[tauri::command]
 async fn pergame_scan(
     serial: String,
     app: AppHandle,
-) -> Result<Vec<romcrate_core::pergame::GameRow>, String> {
-    use romcrate_core::{launchbox::LaunchBox, matcher::MatchPrefs, systems};
+) -> Result<Vec<romstacker_core::pergame::GameRow>, String> {
+    use romstacker_core::{launchbox::LaunchBox, matcher::MatchPrefs, systems};
     let adb = find_adb()?;
     let s2 = serial.clone();
     let adb2 = adb.clone();
@@ -1098,13 +1098,13 @@ async fn pergame_scan(
     .await
     .map_err(|e| e.to_string())?;
     // Genres for the per-game rules (PS2 shooters/racers), from the LaunchBox
-    // database RomCrate already uses for artwork.
+    // database RomStacker already uses for artwork.
     let need_genres = dirs.iter().any(|(s, _)| s == "ps2");
     let mut platform_db = None;
     if need_genres {
         let lb = LaunchBox::new(
-            romcrate_core::net::SafeClient::new().map_err(|e| e.to_string())?,
-            &romcrate_core::source::default_cache_dir(),
+            romstacker_core::net::SafeClient::new().map_err(|e| e.to_string())?,
+            &romstacker_core::source::default_cache_dir(),
         );
         let app2 = app.clone();
         if lb
@@ -1146,11 +1146,11 @@ async fn pergame_scan(
             let id = db.find(&[name], &prefs)?;
             db.info(id)?.genre
         };
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &serial,
         };
-        romcrate_core::pergame::scan(&mut dev, &dirs, &genre_of)
+        romstacker_core::pergame::scan(&mut dev, &dirs, &genre_of)
     })
     .await
     .map_err(|e| e.to_string())
@@ -1159,15 +1159,15 @@ async fn pergame_scan(
 #[tauri::command]
 async fn pergame_apply(
     serial: String,
-    choices: Vec<romcrate_core::pergame::Choice>,
-) -> Result<romcrate_core::gamesettings::ApplyResult, String> {
+    choices: Vec<romstacker_core::pergame::Choice>,
+) -> Result<romstacker_core::gamesettings::ApplyResult, String> {
     let adb = find_adb()?;
     let res = tokio::task::spawn_blocking(move || {
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &serial,
         };
-        romcrate_core::pergame::apply(&mut dev, &choices)
+        romstacker_core::pergame::apply(&mut dev, &choices)
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -1188,8 +1188,8 @@ async fn pergame_apply(
 
 /// Earlier Import & sort runs, newest first.
 #[tauri::command]
-fn import_runs() -> Vec<romcrate_core::importlog::Run> {
-    romcrate_core::importlog::runs(&romcrate_core::importlog::default_dir())
+fn import_runs() -> Vec<romstacker_core::importlog::Run> {
+    romstacker_core::importlog::runs(&romstacker_core::importlog::default_dir())
 }
 
 /// Put an earlier import back: moved files go back, copies are removed.
@@ -1197,13 +1197,13 @@ fn import_runs() -> Vec<romcrate_core::importlog::Run> {
 async fn import_undo(
     id: String,
     state: State<'_, AppState>,
-) -> Result<romcrate_core::importlog::UndoResult, String> {
+) -> Result<romstacker_core::importlog::UndoResult, String> {
     if state.running.swap(true, Ordering::SeqCst) {
         return Err("Something is already running".into());
     }
     let running = state.running.clone();
     let r = tokio::task::spawn_blocking(move || {
-        romcrate_core::importlog::undo(&romcrate_core::importlog::default_dir(), &id)
+        romstacker_core::importlog::undo(&romstacker_core::importlog::default_dir(), &id)
     })
     .await
     .map_err(|e| e.to_string());
@@ -1216,7 +1216,7 @@ async fn import_undo(
         r.kept.len()
     )];
     lines.extend(r.kept.iter().map(|k| format!("Kept {k}")));
-    romcrate_core::activity::append(&romcrate_core::activity::log_dir(), "Import", &lines);
+    romstacker_core::activity::append(&romstacker_core::activity::log_dir(), "Import", &lines);
     Ok(r)
 }
 
@@ -1225,7 +1225,7 @@ async fn import_undo(
 #[tauri::command]
 async fn import_recover() -> Vec<String> {
     let fixed = tokio::task::spawn_blocking(|| {
-        romcrate_core::importlog::recover(&romcrate_core::importlog::default_dir())
+        romstacker_core::importlog::recover(&romstacker_core::importlog::default_dir())
     })
     .await
     .unwrap_or_default();
@@ -1241,7 +1241,7 @@ async fn import_recover() -> Vec<String> {
         })
         .collect();
     if !lines.is_empty() {
-        romcrate_core::activity::append(&romcrate_core::activity::log_dir(), "Import", &lines);
+        romstacker_core::activity::append(&romstacker_core::activity::log_dir(), "Import", &lines);
     }
     lines
 }
@@ -1250,7 +1250,7 @@ async fn import_recover() -> Vec<String> {
 
 /// Which device and system is plugged in.
 #[tauri::command]
-async fn device_identity(serial: String) -> Result<romcrate_core::detect::Identity, String> {
+async fn device_identity(serial: String) -> Result<romstacker_core::detect::Identity, String> {
     let adb = find_adb()?;
     tokio::task::spawn_blocking(move || adb.identity(&serial))
         .await
@@ -1261,20 +1261,20 @@ async fn device_identity(serial: String) -> Result<romcrate_core::detect::Identi
 // ---------------------------------------------------------------- play modes
 
 #[tauri::command]
-fn playmode_choices() -> &'static romcrate_core::playmode::Modes {
-    romcrate_core::playmode::modes()
+fn playmode_choices() -> &'static romstacker_core::playmode::Modes {
+    romstacker_core::playmode::modes()
 }
 
-/// The mode last applied with RomCrate (screen, controller), if any.
+/// The mode last applied with RomStacker (screen, controller), if any.
 #[tauri::command]
 async fn playmode_current(serial: String) -> Result<Option<(String, String)>, String> {
     let adb = find_adb()?;
     tokio::task::spawn_blocking(move || {
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &serial,
         };
-        romcrate_core::playmode::current(&mut dev)
+        romstacker_core::playmode::current(&mut dev)
     })
     .await
     .map_err(|e| e.to_string())
@@ -1287,7 +1287,7 @@ async fn playmode_plan(
     screen: String,
     controller: String,
     state: State<'_, AppState>,
-) -> Result<romcrate_core::gamesettings::SettingsPlan, String> {
+) -> Result<romstacker_core::gamesettings::SettingsPlan, String> {
     let adb = find_adb()?;
     let (s2, sc, co) = (serial.clone(), screen.clone(), controller.clone());
     let plan = tokio::task::spawn_blocking(move || {
@@ -1295,11 +1295,11 @@ async fn playmode_plan(
         all.extend(device_systems(&adb, &s2));
         all.sort();
         all.dedup();
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &s2,
         };
-        romcrate_core::playmode::plan(&mut dev, &all, &sc, &co)
+        romstacker_core::playmode::plan(&mut dev, &all, &sc, &co)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1313,7 +1313,7 @@ async fn playmode_plan(
 async fn playmode_apply(
     ids: Vec<String>,
     state: State<'_, AppState>,
-) -> Result<romcrate_core::gamesettings::ApplyResult, String> {
+) -> Result<romstacker_core::gamesettings::ApplyResult, String> {
     let (serial, plan) = state
         .settings_plan
         .lock()
@@ -1328,13 +1328,13 @@ async fn playmode_apply(
         .ok_or("Check the play mode first")?;
     let adb = find_adb()?;
     let res = tokio::task::spawn_blocking(move || {
-        let mut dev = romcrate_core::adb::AdbFs {
+        let mut dev = romstacker_core::adb::AdbFs {
             adb: &adb,
             serial: &serial,
         };
-        let mut res = romcrate_core::gamesettings::apply(&mut dev, &plan, &ids);
+        let mut res = romstacker_core::gamesettings::apply(&mut dev, &plan, &ids);
         if res.failed == 0 {
-            match romcrate_core::playmode::record(&mut dev, &screen, &controller) {
+            match romstacker_core::playmode::record(&mut dev, &screen, &controller) {
                 Ok(()) => res
                     .lines
                     .push(format!("Play mode is now: {screen}, {controller}")),
@@ -1347,8 +1347,8 @@ async fn playmode_apply(
     })
     .await
     .map_err(|e| e.to_string())?;
-    romcrate_core::activity::append(
-        &romcrate_core::activity::log_dir(),
+    romstacker_core::activity::append(
+        &romstacker_core::activity::log_dir(),
         "Play mode",
         &[
             vec![format!(
@@ -1362,47 +1362,47 @@ async fn playmode_apply(
     Ok(res)
 }
 
-// ---------------------------------------------------------------- keep yours or use RomCrate's
+// ---------------------------------------------------------------- keep yours or use RomStacker's
 
 /// The pictures offered in the last run (with a copy of yours to look at).
 #[tauri::command]
-fn review_items(state: State<'_, AppState>) -> Vec<romcrate_core::review::ReviewItem> {
+fn review_items(state: State<'_, AppState>) -> Vec<romstacker_core::review::ReviewItem> {
     state.review.lock().unwrap().clone()
 }
 
-/// Use RomCrate's picture for the chosen items (by position in `review_items`).
+/// Use RomStacker's picture for the chosen items (by position in `review_items`).
 /// Yours are kept first; on the handheld too.
 #[tauri::command]
 async fn review_apply(
     chosen: Vec<usize>,
     state: State<'_, AppState>,
-) -> Result<romcrate_core::review::Batch, String> {
+) -> Result<romstacker_core::review::Batch, String> {
     let all = state.review.lock().unwrap().clone();
     let items: Vec<_> = chosen.iter().filter_map(|i| all.get(*i).cloned()).collect();
     if items.is_empty() {
         return Err("Nothing chosen".into());
     }
     let serial = state.handheld.lock().unwrap().as_ref().map(|h| h.0.clone());
-    let data = romcrate_core::datadir::keep_dir();
+    let data = romstacker_core::datadir::keep_dir();
     let on_handheld = items.iter().any(|i| !i.remote.is_empty());
     let b = tokio::task::spawn_blocking(move || -> Result<_, String> {
         if on_handheld {
             let adb = find_adb()?;
             let serial = serial.ok_or("The handheld isn't connected any more")?;
-            Ok(romcrate_core::handheld_art::replace_on_handheld(
+            Ok(romstacker_core::handheld_art::replace_on_handheld(
                 &adb, &serial, &data, &items,
             ))
         } else {
-            Ok(romcrate_core::review::replace_on_pc(&data, &items))
+            Ok(romstacker_core::review::replace_on_pc(&data, &items))
         }
     })
     .await
     .map_err(|e| e.to_string())??;
     let mut lines = vec![format!(
-        "Used RomCrate's picture for {} ({} failed); yours are kept in {}",
+        "Used RomStacker's picture for {} ({} failed); yours are kept in {}",
         b.replaced,
         b.failed.len(),
-        romcrate_core::review::replaced_dir(&romcrate_core::datadir::keep_dir())
+        romstacker_core::review::replaced_dir(&romstacker_core::datadir::keep_dir())
             .join(&b.id)
             .display()
     )];
@@ -1414,7 +1414,7 @@ async fn review_apply(
         )
     }));
     lines.extend(b.failed.iter().map(|f| format!("FAILED {f}")));
-    romcrate_core::activity::append(&romcrate_core::activity::log_dir(), "Artwork", &lines);
+    romstacker_core::activity::append(&romstacker_core::activity::log_dir(), "Artwork", &lines);
     // Chosen items are done; the rest stay offered.
     let mut left = state.review.lock().unwrap();
     let keep: Vec<_> = left
@@ -1431,14 +1431,14 @@ async fn review_apply(
 #[tauri::command]
 fn review_dismiss(state: State<'_, AppState>) {
     state.review.lock().unwrap().clear();
-    let _ = std::fs::remove_dir_all(romcrate_core::review::review_dir(
-        &romcrate_core::datadir::keep_dir(),
+    let _ = std::fs::remove_dir_all(romstacker_core::review::review_dir(
+        &romstacker_core::datadir::keep_dir(),
     ));
 }
 
 #[tauri::command]
-fn review_batches() -> Vec<romcrate_core::review::Batch> {
-    romcrate_core::review::batches(&romcrate_core::datadir::keep_dir())
+fn review_batches() -> Vec<romstacker_core::review::Batch> {
+    romstacker_core::review::batches(&romstacker_core::datadir::keep_dir())
 }
 
 /// Put back the pictures from an earlier replacement.
@@ -1446,37 +1446,38 @@ fn review_batches() -> Vec<romcrate_core::review::Batch> {
 async fn review_put_back(
     id: String,
     serial: Option<String>,
-) -> Result<romcrate_core::review::PutBack, String> {
-    let data = romcrate_core::datadir::keep_dir();
-    let r =
-        tokio::task::spawn_blocking(move || -> anyhow::Result<romcrate_core::review::PutBack> {
-            let b = romcrate_core::review::batches(&data)
+) -> Result<romstacker_core::review::PutBack, String> {
+    let data = romstacker_core::datadir::keep_dir();
+    let r = tokio::task::spawn_blocking(
+        move || -> anyhow::Result<romstacker_core::review::PutBack> {
+            let b = romstacker_core::review::batches(&data)
                 .into_iter()
                 .find(|b| b.id == id)
                 .ok_or_else(|| anyhow::anyhow!("that set of pictures is gone"))?;
-            let mut n = romcrate_core::review::PutBack::default();
+            let mut n = romstacker_core::review::PutBack::default();
             if b.kept.iter().any(|k| k.on_handheld) {
                 let adb = find_adb().map_err(|e| anyhow::anyhow!(e))?;
                 let serial = serial.ok_or_else(|| {
                     anyhow::anyhow!("connect the handheld to put its pictures back")
                 })?;
                 let r =
-                    romcrate_core::handheld_art::put_back_on_handheld(&adb, &serial, &data, &id)?;
+                    romstacker_core::handheld_art::put_back_on_handheld(&adb, &serial, &data, &id)?;
                 n.restored += r.restored;
                 n.left.extend(r.left);
             }
             if b.kept.iter().any(|k| !k.on_handheld) {
-                let r = romcrate_core::review::put_back_on_pc(&data, &id)?;
+                let r = romstacker_core::review::put_back_on_pc(&data, &id)?;
                 n.restored += r.restored;
                 n.left.extend(r.left);
             }
             Ok(n)
-        })
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
-    romcrate_core::activity::append(
-        &romcrate_core::activity::log_dir(),
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    romstacker_core::activity::append(
+        &romstacker_core::activity::log_dir(),
         "Artwork",
         &std::iter::once(format!(
             "Put back {} picture(s) from an earlier replacement",
@@ -1491,9 +1492,9 @@ async fn review_put_back(
 // ---------------------------------------------------------------- your own device photo
 
 fn photo_path(id: &str) -> PathBuf {
-    romcrate_core::datadir::keep_dir()
+    romstacker_core::datadir::keep_dir()
         .join("device-photos")
-        .join(format!("{}.png", romcrate_core::review::safe_name(id)))
+        .join(format!("{}.png", romstacker_core::review::safe_name(id)))
 }
 
 fn data_url(img: &image::DynamicImage) -> Result<String, String> {
@@ -1507,7 +1508,7 @@ fn data_url(img: &image::DynamicImage) -> Result<String, String> {
 }
 
 /// Use a photo you took of your own device instead of the drawing. The picture
-/// is checked, shrunk and saved as a fresh PNG in RomCrate's own folder.
+/// is checked, shrunk and saved as a fresh PNG in RomStacker's own folder.
 #[tauri::command]
 async fn set_device_photo(app: AppHandle, id: String) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
@@ -1524,10 +1525,10 @@ async fn set_device_photo(app: AppHandle, id: String) -> Result<Option<String>, 
     let dst = photo_path(&id);
     tokio::task::spawn_blocking(move || -> Result<Option<String>, String> {
         let bytes = std::fs::read(&src).map_err(|e| e.to_string())?;
-        let img = romcrate_core::imaging::decode_validated(&bytes)
+        let img = romstacker_core::imaging::decode_validated(&bytes)
             .map_err(|e| format!("that picture can't be used: {e}"))?;
         let small = img.thumbnail(900, 600);
-        romcrate_core::imaging::save_png(&small.to_rgba8(), &dst).map_err(|e| e.to_string())?;
+        romstacker_core::imaging::save_png(&small.to_rgba8(), &dst).map_err(|e| e.to_string())?;
         Ok(Some(data_url(&small.thumbnail(480, 240))?))
     })
     .await
@@ -1538,7 +1539,7 @@ async fn set_device_photo(app: AppHandle, id: String) -> Result<Option<String>, 
 #[tauri::command]
 async fn device_photos() -> std::collections::BTreeMap<String, String> {
     tokio::task::spawn_blocking(|| {
-        let dir = romcrate_core::datadir::keep_dir().join("device-photos");
+        let dir = romstacker_core::datadir::keep_dir().join("device-photos");
         std::fs::read_dir(dir)
             .into_iter()
             .flatten()
@@ -1584,22 +1585,22 @@ async fn handheld_stage(
     let s2 = serial.clone();
     let (st, lib) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let vols = adb.volumes(&s2)?;
-        let cache = romcrate_core::datadir::cache_dir();
-        let st = romcrate_core::handheld_art::stage(
+        let cache = romstacker_core::datadir::cache_dir();
+        let st = romstacker_core::handheld_art::stage(
             &s2,
             &vols,
             &cache,
             &mut |d| adb.list_files(&s2, d).unwrap_or_default(),
             &mut |r, l| adb.pull(&s2, r, l),
         )?;
-        let lib = romcrate_core::scan::scan_roots(&st.local_roots());
+        let lib = romstacker_core::scan::scan_roots(&st.local_roots());
         Ok((st, lib))
     })
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
-    romcrate_core::activity::append(
-        &romcrate_core::activity::log_dir(),
+    romstacker_core::activity::append(
+        &romstacker_core::activity::log_dir(),
         "Artwork on the handheld",
         &[format!("Found {} game(s) in {} console folder(s) on the handheld; staged stand-ins in {} (no game is copied to this PC)", st.games, st.consoles.len(), st.root.display())],
     );
@@ -1618,7 +1619,7 @@ async fn handheld_stage(
 #[tauri::command]
 async fn handheld_plan_back(
     state: State<'_, AppState>,
-) -> Result<romcrate_core::adb::SendPlan, String> {
+) -> Result<romstacker_core::adb::SendPlan, String> {
     let (serial, st, _) = state
         .handheld
         .lock()
@@ -1638,10 +1639,10 @@ async fn handheld_plan_back(
         {
             adb.can_write(&s2, v)?;
         }
-        let plan = romcrate_core::handheld_art::plan_back(&st, &vols);
-        let items = romcrate_core::handheld_art::prepare_review(
+        let plan = romstacker_core::handheld_art::plan_back(&st, &vols);
+        let items = romstacker_core::handheld_art::prepare_review(
             &st,
-            &romcrate_core::datadir::keep_dir(),
+            &romstacker_core::datadir::keep_dir(),
             offered,
             &mut |r, l| adb.pull(&s2, r, l),
         );
@@ -1666,7 +1667,7 @@ async fn handheld_plan_back(
 #[tauri::command]
 fn open_log_folder(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let dir = romcrate_core::activity::log_dir();
+    let dir = romstacker_core::activity::log_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     app.opener()
         .open_path(dir.to_string_lossy().to_string(), None::<&str>)
@@ -1701,13 +1702,26 @@ fn fit_to_screen(app: &tauri::App) {
 }
 
 fn main() {
+    // RomCrate was renamed RomStacker: its folders get the new name once. First
+    // of all, before anything reads or writes them.
+    let moved = romstacker_core::datadir::migrate_from_romcrate();
+    for n in &moved {
+        eprintln!("{n}");
+    }
+    if !moved.is_empty() {
+        romstacker_core::activity::append(
+            &romstacker_core::activity::log_dir(),
+            "New name",
+            &moved,
+        );
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .setup(|app| {
             fit_to_screen(app);
-            romcrate_core::activity::prune(&romcrate_core::activity::log_dir());
+            romstacker_core::activity::prune(&romstacker_core::activity::log_dir());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1765,5 +1779,5 @@ fn main() {
             open_folder
         ])
         .run(tauri::generate_context!())
-        .expect("error while running RomCrate");
+        .expect("error while running RomStacker");
 }

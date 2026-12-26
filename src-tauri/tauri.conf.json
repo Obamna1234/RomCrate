@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "RomCrate",
+  "productName": "RomStacker",
   "version": "0.8.0-1",
   "identifier": "io.github.obamna1234.romcrate",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "RomCrate",
+        "title": "RomStacker",
         "width": 1180,
         "height": 780,
         "minWidth": 900,
@@ -31,7 +31,7 @@
     "targets": "all",
     "category": "Utility",
     "shortDescription": "Account-free artwork scraper for emulated games",
-    "longDescription": "RomCrate finds box art, 3D boxes, screenshots, logos, videos and manuals for your emulated games and puts them where your launcher (Pegasus, ES-DE, EmulationStation, RetroArch, LaunchBox) expects them. No account, no tracking.",
+    "longDescription": "RomStacker finds box art, 3D boxes, screenshots, logos, videos and manuals for your emulated games and puts them where your launcher (Pegasus, ES-DE, EmulationStation, RetroArch, LaunchBox) expects them. No account, no tracking.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

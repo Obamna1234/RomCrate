@@ -1,6 +1,6 @@
 """Big library check: 10,000+ games through the real CLI.
 
-Usage: python check_big.py <romcrate-cli> <work dir> [count]
+Usage: python check_big.py <romstacker-cli> <work dir> [count]
 
 Makes <count> (default 10,500) tiny made-up NES/GBA/GB files in nested folders,
 then: preview, copy them all, run again (everything already there), undo.

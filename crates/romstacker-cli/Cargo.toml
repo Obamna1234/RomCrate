@@ -1,0 +1,16 @@
+[package]
+name = "romstacker-cli"
+description = "Command-line interface for RomStacker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "romstacker-cli"
+path = "src/main.rs"
+
+[dependencies]
+romstacker-core = { path = "../romstacker-core" }
+tokio.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true

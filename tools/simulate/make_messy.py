@@ -2,7 +2,7 @@
 that already has a few things in it.
 
 Files have real console *headers* (built here from public format specs, no
-copyrighted data) so RomCrate has to work out the console from the contents,
+copyrighted data) so RomStacker has to work out the console from the contents,
 not the name or folder.
 
 Usage: python make_messy.py <sim dir>
@@ -73,7 +73,7 @@ def snes(copier=False):
 
 
 def n64_crc(rom):
-    """Standard N64 header checksum (CIC-6102 seed), independent of RomCrate's Rust code."""
+    """Standard N64 header checksum (CIC-6102 seed), independent of RomStacker's Rust code."""
     M = 0xFFFFFFFF
     t1 = t2 = t3 = t4 = t5 = t6 = 0xF8CA4DDC
     for i in range(0x1000, 0x101000, 4):

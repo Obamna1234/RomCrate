@@ -1,4 +1,4 @@
-# Working rules for this repo (RomCrate)
+# Working rules for this repo (RomStacker)
 
 These apply to every Claude session that works in this repository.
 
@@ -23,9 +23,12 @@ These apply to every Claude session that works in this repository.
 - Ask the owner before any version bump.
 - Delete temporary branches once they are merged into `main`.
 
-## RomCrate specifics
-- `SS_DEVID` / `SS_DEVPASSWORD` (RomCrate's ScreenScraper developer registration) are only used by the release workflow.
-  They are still repository secrets; moving them into the `release` environment is the next step when the owner wants it.
-  Never print them, bake them into a file that is uploaded as-is, or give them to CI/branch/PR builds.
+## RomStacker specifics
+- `SS_DEVID` / `SS_DEVPASSWORD` (RomStacker's ScreenScraper developer registration) are only used by the release workflow.
+  As of 25 Dec 2026 they are not set at all (ScreenScraper is off in builds). If they are ever added, add them as
+  `release` environment secrets, not repository secrets. Never print them, bake them into a file that is uploaded
+  as-is, or give them to CI/branch/PR builds.
+- RomStacker was called RomCrate until Dec 2026. The app identifier stays `io.github.obamna1234.romcrate` (it's where
+  saved choices live) and RomCrate's markers, backups (`.romcrate-backup`) and handheld lists stay recognised. Keep it so.
 - Releases are made by Actions → Release → Run workflow (or a `v*` tag), only after CI is green and the owner says
   "release it".

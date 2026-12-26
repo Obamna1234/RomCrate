@@ -80,11 +80,11 @@ interface Prefs {
   ps2Picks: Record<string, string>;
   importMode: "copy" | "move";
   importRename: boolean;
-  /** Artwork you already have: keep it, compare it with RomCrate's, or replace it. */
+  /** Artwork you already have: keep it, compare it with RomStacker's, or replace it. */
   existingArt: "keep" | "ask" | "replace";
   /** Handheld serial → the device you confirmed it is (or kept). */
   deviceAnswered: Record<string, string>;
-  /** Handheld serial → you said OK to settings changes on a system RomCrate doesn't know. */
+  /** Handheld serial → you said OK to settings changes on a system RomStacker doesn't know. */
   osOk: Record<string, boolean>;
   playScreen: string;
   playController: string;
@@ -103,7 +103,8 @@ const DEFAULT_PREFS: Prefs = {
 
 function loadPrefs(): Prefs {
   try {
-    const raw = localStorage.getItem("romcrate.prefs");
+    // Saved under RomCrate's name before the rename: still read.
+    const raw = localStorage.getItem("romstacker.prefs") ?? localStorage.getItem("romcrate.prefs");
     if (raw) {
       const p = { ...DEFAULT_PREFS, ...JSON.parse(raw) } as Prefs;
       // Older versions had a plain "replace" switch.
@@ -114,7 +115,7 @@ function loadPrefs(): Prefs {
   return { ...DEFAULT_PREFS };
 }
 function savePrefs() {
-  try { localStorage.setItem("romcrate.prefs", JSON.stringify(prefs)); } catch { /* ignore */ }
+  try { localStorage.setItem("romstacker.prefs", JSON.stringify(prefs)); } catch { /* ignore */ }
 }
 
 let catalog!: Catalog;
@@ -374,7 +375,7 @@ function viewDevice(): Node[] {
       d.too_demanding.length ? h("span", { class: "badge attention", title: `Too demanding: ${d.too_demanding.map(shortSys).join(", ")}` }, `Not for ${d.too_demanding.slice(0, 3).map(shortSys).join(", ")}${d.too_demanding.length > 3 ? "…" : ""}`) : null));
   const out: (Node | null)[] = [
     h("h1", {}, "What will you play on?"),
-    h("p", { class: "lead" }, "RomCrate sets things up to suit your device — the frontend it uses, how games are launched, and artwork sized for its screen. You can still change every setting yourself."),
+    h("p", { class: "lead" }, "RomStacker sets things up to suit your device — the frontend it uses, how games are launched, and artwork sized for its screen. You can still change every setting yourself."),
     h("div", { class: "device-grid" },
       ...catalog.devices.map(card),
       h("button", { class: `device ${prefs.device === "unsure" ? "on" : ""}`, onclick: () => applyDevice("unsure") },
@@ -387,9 +388,9 @@ function viewDevice(): Node[] {
         h("div", { class: "desc", style: "margin-top:2px" }, "A photo you took yourself shows instead of the drawing, here and in the sidebar. It stays on this computer. (Photos from the maker or the web can't be used — they belong to whoever took them.)")),
       h("button", { class: "btn", onclick: () => pickPhoto(prefs.device) }, photos[prefs.device] ? "Choose another photo" : "Choose a photo"),
       photos[prefs.device] ? h("button", { class: "btn", onclick: async () => { await invoke("clear_device_photo", { id: prefs.device }).catch((e) => toast(String(e))); delete photos[prefs.device]; render(); } }, "Use the drawing again") : null) : null,
-    h("div", { class: "note", style: "margin-top:16px" }, "Only devices marked “Tested on this device” have been checked on a real unit. Specs for the others come from the makers and reviews. The pictures are drawings made for RomCrate from each device's published size and layout."),
+    h("div", { class: "note", style: "margin-top:16px" }, "Only devices marked “Tested on this device” have been checked on a real unit. Specs for the others come from the makers and reviews. The pictures are drawings made for RomStacker from each device's published size and layout."),
     h("div", { class: "note", style: "margin-top:10px" },
-      "RomCrate keeps its log and downloads in ", logInfo ? h("span", { class: "path" }, `\u200E${dataFolderText(logInfo)}\u200E`) : "your app data folder", ". ",
+      "RomStacker keeps its log and downloads in ", logInfo ? h("span", { class: "path" }, `\u200E${dataFolderText(logInfo)}\u200E`) : "your app data folder", ". ",
       h("button", { class: "link", style: "text-decoration:underline", onclick: chooseDataFolder }, "Change…")),
   ];
   return out.filter((x): x is Node => !!x);
@@ -409,13 +410,13 @@ function viewHome(): Node[] {
     h("h1", {}, "What would you like to do?"),
     h("p", { class: "lead" }, d
       ? `Your games are for the ${d.name}. `
-      : "Tell RomCrate which device your games are for and it will choose the best settings. ",
+      : "Tell RomStacker which device your games are for and it will choose the best settings. ",
       h("button", { class: "link", style: "text-decoration:underline", onclick: () => go("device") }, d ? "Change device" : "Choose your device")),
     h("div", { class: "mode-grid" },
       h("div", { class: "mode primary" },
         h("span", { class: "pill" }, "Recommended"),
         h("div", { class: "mode-title" }, "Set up everything"),
-        h("div", { class: "desc" }, "RomCrate walks you through it, one step at a time:"),
+        h("div", { class: "desc" }, "RomStacker walks you through it, one step at a time:"),
         h("ol", {},
           h("li", {}, "Sort new games into console folders (skip if they already are)"),
           h("li", {}, "Choose your games folders"),
@@ -549,10 +550,10 @@ let manualSystem = "";
 function viewLibrary(): Node[] {
   const out: Node[] = [
     h("h1", {}, "Your games"),
-    h("p", { class: "lead" }, "Point RomCrate at the folder that holds your games. It recognises system folders like snes, psx, gba or megadrive automatically, and identifies each game by its contents — even badly named files."),
+    h("p", { class: "lead" }, "Point RomStacker at the folder that holds your games. It recognises system folders like snes, psx, gba or megadrive automatically, and identifies each game by its contents — even badly named files."),
     h("div", { class: "row" },
       h("button", { class: "btn primary", onclick: addRoots }, "+ Add ROM folder"),
-      h("button", { class: "btn", onclick: addZip, title: "A .zip of your games folder — RomCrate unzips it next to the zip first" }, "+ Add zipped folder"),
+      h("button", { class: "btn", onclick: addZip, title: "A .zip of your games folder — RomStacker unzips it next to the zip first" }, "+ Add zipped folder"),
       prefs.roots.length ? h("button", { class: "btn", onclick: rescan, disabled: scanning }, scanning ? "Scanning…" : "Rescan") : null),
     h("div", { class: "desc", style: "margin-top:10px;color:var(--faint)" },
       "Games scattered across random folders? ",
@@ -618,7 +619,7 @@ function viewLibrary(): Node[] {
       h("div", { class: "card" },
         h("div", { class: "row" },
           h("button", { class: "btn", onclick: async () => { const p = await open({ directory: true, title: "Choose a system folder" }); if (p && !Array.isArray(p)) { manualPath = p; render(); } } }, manualPath ? "Change folder" : "Choose folder"),
-          manualPath ? h("span", { class: "chip" }, h("span", { class: "path" }, manualPath)) : h("span", { style: "color:var(--faint)" }, "Pick a folder, then tell RomCrate which system it is."),
+          manualPath ? h("span", { class: "chip" }, h("span", { class: "path" }, manualPath)) : h("span", { style: "color:var(--faint)" }, "Pick a folder, then tell RomStacker which system it is."),
         ),
         manualPath ? h("div", { class: "row", style: "margin-top:12px" },
           (() => {
@@ -647,7 +648,7 @@ function viewLauncher(): Node[] {
   const theme = themeOf(l);
   const out: Node[] = [
     h("h1", {}, "Launcher & theme"),
-    ...(firstPart("launcher") ? [h("p", { class: "lead" }, "Where should the artwork go? RomCrate saves files with the exact names and folders your launcher expects, so they show up without any renaming.")] : []),
+    ...(firstPart("launcher") ? [h("p", { class: "lead" }, "Where should the artwork go? RomStacker saves files with the exact names and folders your launcher expects, so they show up without any renaming.")] : []),
   ];
   const pick = (): (Node | null)[] => [
     h("div", { class: "launchers" },
@@ -664,7 +665,7 @@ function viewLauncher(): Node[] {
       }, h("div", { class: "name" }, x.name), h("div", { class: "tag" }, x.tagline)))),
     h("div", { class: "note" }, l.where_note)];
   const themes = (): (Node | null)[] => [
-    h("p", { class: "desc", style: "margin:0 0 14px" }, "Pick the kind of theme you use, so RomCrate gets the artwork it shows."),
+    h("p", { class: "desc", style: "margin:0 0 14px" }, "Pick the kind of theme you use, so RomStacker gets the artwork it shows."),
     h("div", { class: "themes" },
       l.themes.map((t) => h("button", {
         class: `theme ${t.id === theme.id ? "on" : ""}`,
@@ -687,7 +688,7 @@ function viewLauncher(): Node[] {
       h("h2", {}, "Media folder layout"),
       seg([["auto", "Match what's there"], ["skraper", "Skraper style"], ["per-game", "Folder per game"]], prefs.pegasusLayout, (v) => { prefs.pegasusLayout = v; savePrefs(); render(); }),
       h("div", { class: "desc" }, {
-        auto: "If a system already has Skraper folders (media/box2dfront…), RomCrate adds to them; otherwise it uses a folder per game.",
+        auto: "If a system already has Skraper folders (media/box2dfront…), RomStacker adds to them; otherwise it uses a folder per game.",
         skraper: "media/box2dfront/<game>.png, media/wheel/… — the layout Skraper makes. Needs “Skraper Assets” enabled in Pegasus (on by default).",
         "per-game": "media/<game>/boxFront.png — Pegasus' own layout.",
       }[prefs.pegasusLayout]));
@@ -704,7 +705,7 @@ function viewLauncher(): Node[] {
 function launchSection(): Node[] {
   const out: Node[] = [
     h("h2", {}, "Starting games from Pegasus"),
-    h("p", { class: "desc" }, "Pegasus needs a “launch” line in each console folder to start your games. RomCrate can write it for the emulator you use."),
+    h("p", { class: "desc" }, "Pegasus needs a “launch” line in each console folder to start your games. RomStacker can write it for the emulator you use."),
     seg([["android", "Android handheld"], ["none", "I'll add my own"]], prefs.pegasusOn, (v) => { prefs.pegasusOn = v; savePrefs(); render(); }),
   ];
   if (prefs.pegasusOn !== "android") return out;
@@ -733,7 +734,7 @@ function launchSection(): Node[] {
   }
   out.push(h("div", { style: "margin-top:12px" },
     toggle(prefs.fixLaunch, "Fix launch lines in Pegasus files I already have",
-      "Off: your existing metadata.pegasus.txt files are never changed — RomCrate just shows you the line to add. On: a .bak backup is made first, then only the tested launch line is added (or a known-broken one replaced).",
+      "Off: your existing metadata.pegasus.txt files are never changed — RomStacker just shows you the line to add. On: a .bak backup is made first, then only the tested launch line is added (or a known-broken one replaced).",
       () => { prefs.fixLaunch = !prefs.fixLaunch; })));
   return out;
 }
@@ -767,8 +768,8 @@ function viewArtwork(): Node[] {
         const on = chosen.includes(k.id);
         const src = k.source === "free" ? ["free", "Free"]
           : k.source === "launchbox" ? ["free", "Free · LaunchBox"]
-          : k.source === "launchbox+generated" ? ["free", "Free · LaunchBox / RomCrate"]
-          : k.source === "generated" ? ["generated", "Made by RomCrate"]
+          : k.source === "launchbox+generated" ? ["free", "Free · LaunchBox / RomStacker"]
+          : k.source === "generated" ? ["generated", "Made by RomStacker"]
           : ["extras", catalog.screenscraperAvailable ? "Extras" : "Coming soon"];
         return h("div", {
           class: `kind ${on ? "on" : ""} ${avail ? "" : "disabled"}`,
@@ -795,7 +796,7 @@ function viewArtwork(): Node[] {
         h("div", { class: "row" },
           h("input", { class: "input", style: "flex:1", value: prefs.aiBinary, placeholder: "Path to realesrgan-ncnn-vulkan(.exe)", oninput: (e: Event) => { prefs.aiBinary = (e.target as HTMLInputElement).value; savePrefs(); } }),
           h("button", { class: "btn", onclick: async () => { const p = await open({ multiple: false, title: "Choose realesrgan-ncnn-vulkan" }); if (p && !Array.isArray(p)) { prefs.aiBinary = p; savePrefs(); render(); } } }, "Browse…")),
-        h("div", { class: "hint" }, "Free download from github.com/xinntao/Real-ESRGAN (releases → ncnn-vulkan). If it isn't set, RomCrate falls back to Smart."))),
+        h("div", { class: "hint" }, "Free download from github.com/xinntao/Real-ESRGAN (releases → ncnn-vulkan). If it isn't set, RomStacker falls back to Smart."))),
   ];
   const regions = (): (Node | null)[] => [
     h("h2", {}, "Region preference"),
@@ -809,7 +810,7 @@ function viewArtwork(): Node[] {
         return h("select", { class: "input", style: "width:auto;padding:6px 10px", onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) { prefs.regions.push(v); savePrefs(); render(); } } },
           h("option", { value: "" }, "+ Add region"), missing.map((r) => h("option", { value: r }, REGION_NAMES[r])));
       })()),
-    h("div", { class: "desc" }, "When a game has artwork from several regions, RomCrate picks the first one on this list that exists.")];
+    h("div", { class: "desc" }, "When a game has artwork from several regions, RomStacker picks the first one on this list that exists.")];
   const more = (): (Node | null)[] => [
     h("div", { class: "card toggles" },
       toggle(prefs.launchbox, "Use the free LaunchBox games database", "Adds 3D boxes, back covers, cartridges, logos, fan art and game info. No account; downloads about 200 MB once a week.", () => (prefs.launchbox = !prefs.launchbox)),
@@ -820,11 +821,11 @@ function viewArtwork(): Node[] {
       toggle(prefs.metadata, "Update launcher files", "gamelist.xml (backed up first), Pegasus metadata if you don't have one, RetroArch playlists if missing.", () => (prefs.metadata = !prefs.metadata)),
     ),
     h("h2", {}, "Artwork you already have"),
-    seg([["ask", "Ask me (recommended)"], ["keep", "Keep mine"], ["replace", "Replace with RomCrate's"]], prefs.existingArt, (v) => { prefs.existingArt = v as Prefs["existingArt"]; savePrefs(); render(); }),
+    seg([["ask", "Ask me (recommended)"], ["keep", "Keep mine"], ["replace", "Replace with RomStacker's"]], prefs.existingArt, (v) => { prefs.existingArt = v as Prefs["existingArt"]; savePrefs(); render(); }),
     h("div", { class: "desc" }, {
-      ask: "Where a game already has a picture, RomCrate shows yours next to the one it found, and you choose for each game. Nothing of yours changes until you do. Works for your PC folders and the handheld.",
+      ask: "Where a game already has a picture, RomStacker shows yours next to the one it found, and you choose for each game. Nothing of yours changes until you do. Works for your PC folders and the handheld.",
       keep: "Only fills in what's missing. Pictures you already have are never touched.",
-      replace: "Uses RomCrate's pictures everywhere. Yours are replaced without asking, and no copy is kept — choose “Ask me” if you might want them back.",
+      replace: "Uses RomStacker's pictures everywhere. Yours are replaced without asking, and no copy is kept — choose “Ask me” if you might want them back.",
     }[prefs.existingArt]),
   ];
   out.push(...(parts("artwork", [["What to download", what], ["Size and sharpness", quality], ["Regions", regions], ["Options", more]]).filter(Boolean) as Node[]),
@@ -927,7 +928,7 @@ function viewScrape(): Node[] {
   if (!run.running && !run.summary) {
     const kinds = kindsFor(l).map((k) => catalog.kinds.find((x) => x.id === k)!.label);
     out.push(
-      h("p", { class: "lead" }, "Everything's set. RomCrate only ever saves into the folders below and never deletes your files."),
+      h("p", { class: "lead" }, "Everything's set. RomStacker only ever saves into the folders below and never deletes your files."),
       h("div", { class: "recap" },
         h("div", { class: "card" }, h("div", { class: "k" }, "Games"), h("div", { class: "v" }, `${selectedGames()} games in ${selectedSystems().length} systems`)),
         h("div", { class: "card" }, h("div", { class: "k" }, "Launcher"), h("div", { class: "v" }, `${l.name.split(" (")[0]} · ${themeOf(l).name}`), l.needs_folder ? h("div", { class: "note", style: "margin-top:6px" }, prefs.folders[l.id] ?? "") : null),
@@ -983,7 +984,7 @@ function viewScrape(): Node[] {
   return out.filter((x): x is Node => !!x);
 }
 
-// ---------------------------------------------------------------- keep yours or use RomCrate's
+// ---------------------------------------------------------------- keep yours or use RomStacker's
 
 interface ReviewItem { systemId: string; game: string; kind: string; existing: string; candidate: string; targets: string[]; remote: string[] }
 interface Kept { place: string; onHandheld: boolean; backup: string }
@@ -991,7 +992,7 @@ interface Batch { id: string; kept: Kept[]; replaced: number; failed: string[] }
 
 const cmp = {
   items: [] as ReviewItem[], loaded: false, busy: false,
-  /** Indexes where you chose RomCrate's picture. */
+  /** Indexes where you chose RomStacker's picture. */
   useNew: new Set<number>(),
   thumbs: new Map<string, string>(),
   batches: [] as Batch[], last: null as Batch | null,
@@ -1012,7 +1013,7 @@ async function cmpLoad() {
 async function cmpApply() {
   const chosen = [...cmp.useNew];
   const onHandheld = cmp.items.some((i) => i.remote.length);
-  if (!confirm(`Use RomCrate's picture for ${chosen.length} game picture${chosen.length === 1 ? "" : "s"}${onHandheld ? " on the handheld" : ""}?\n\nYour current pictures are kept on this computer first, and “Put them back” restores them.`)) return;
+  if (!confirm(`Use RomStacker's picture for ${chosen.length} game picture${chosen.length === 1 ? "" : "s"}${onHandheld ? " on the handheld" : ""}?\n\nYour current pictures are kept on this computer first, and “Put them back” restores them.`)) return;
   cmp.busy = true; render();
   try {
     cmp.last = await invoke<Batch>("review_apply", { chosen });
@@ -1049,9 +1050,9 @@ function viewCompare(out: (Node | null)[]) {
   if (items.length) {
     const n = cmp.useNew.size;
     out.push(h("h2", {}, `You already have art for ${new Set(items.map((i) => i.game)).size} of these games`),
-      h("p", { class: "desc", style: "margin:-4px 0 12px" }, "RomCrate found its own pictures too. Pick the one you want for each — yours stay unless you choose RomCrate's, and replaced ones are kept so you can put them back."),
+      h("p", { class: "desc", style: "margin:-4px 0 12px" }, "RomStacker found its own pictures too. Pick the one you want for each — yours stay unless you choose RomStacker's, and replaced ones are kept so you can put them back."),
       h("div", { class: "row", style: "margin-bottom:12px" },
-        h("button", { class: "btn", disabled: cmp.busy, onclick: () => { cmp.useNew = new Set(items.map((_, i) => i)); render(); } }, "Choose RomCrate's for all"),
+        h("button", { class: "btn", disabled: cmp.busy, onclick: () => { cmp.useNew = new Set(items.map((_, i) => i)); render(); } }, "Choose RomStacker's for all"),
         h("button", { class: "btn", disabled: cmp.busy, onclick: () => { cmp.useNew = new Set(); render(); } }, "Choose mine for all")),
       h("div", { class: "compare-list" }, items.map((it, i) => {
         const pick = cmp.useNew.has(i);
@@ -1062,10 +1063,10 @@ function viewCompare(out: (Node | null)[]) {
           h("div", { class: "cmp-head" }, h("div", { class: "t" }, it.game), h("div", { class: "desc" }, `${KIND_LABEL[it.kind] ?? it.kind}${it.remote.length ? " · on the handheld" : ""}`)),
           h("div", { class: "cmp-pair" },
             pic(it.existing, "Keep mine", !pick, () => { cmp.useNew.delete(i); render(); }),
-            pic(it.candidate, "Use RomCrate's", pick, () => { cmp.useNew.add(i); render(); })));
+            pic(it.candidate, "Use RomStacker's", pick, () => { cmp.useNew.add(i); render(); })));
       })),
       h("div", { class: "row", style: "margin-top:14px" },
-        h("button", { class: "btn primary big", disabled: !n || cmp.busy, onclick: cmpApply }, cmp.busy ? "Working…" : n ? `Use RomCrate's for ${n}` : "Pick the ones to change"),
+        h("button", { class: "btn primary big", disabled: !n || cmp.busy, onclick: cmpApply }, cmp.busy ? "Working…" : n ? `Use RomStacker's for ${n}` : "Pick the ones to change"),
         h("button", { class: "btn", disabled: cmp.busy, onclick: cmpKeepAll }, "Keep all of mine")));
   }
   if (cmp.batches.length) {
@@ -1085,7 +1086,7 @@ async function openOutput() {
 
 async function exportMissing() {
   if (!run.summary) return;
-  const text = `Games RomCrate couldn't find artwork for (${new Date().toLocaleString()}):\n\n${run.summary.missingGames.join("\n")}\n`;
+  const text = `Games RomStacker couldn't find artwork for (${new Date().toLocaleString()}):\n\n${run.summary.missingGames.join("\n")}\n`;
   await invoke<boolean>("save_missing_report", { text }).then((ok) => ok && toast("Saved")).catch((e) => toast(String(e)));
 }
 
@@ -1099,13 +1100,13 @@ function loadLogInfo() {
   invoke<LogInfo>("log_info").then((i) => { logInfo = i; if (view === "settings" || view === "device") render(); }).catch(() => {});
 }
 
-/** Where RomCrate keeps its own files, in words. */
+/** Where RomStacker keeps its own files, in words. */
 function dataFolderText(i: LogInfo): string {
   return i.dataDir ?? `${i.defaultLogDir.replace(/[\\/]logs$/, "")} (log) and ${i.defaultCacheDir} (downloads)`;
 }
 
 async function chooseDataFolder() {
-  const picked = await open({ directory: true, multiple: false, title: "Where should RomCrate keep its log and downloads?" });
+  const picked = await open({ directory: true, multiple: false, title: "Where should RomStacker keep its log and downloads?" });
   if (!picked || Array.isArray(picked)) return;
   await setDataFolder(picked);
 }
@@ -1114,7 +1115,7 @@ async function setDataFolder(path: string | null) {
   try {
     const notes = await invoke<string[]>("set_data_dir", { path });
     cacheBytes = null;
-    toast(notes.length ? `Done — ${notes.join("; ")}` : "Done — RomCrate will keep its files there from now on.");
+    toast(notes.length ? `Done — ${notes.join("; ")}` : "Done — RomStacker will keep its files there from now on.");
   } catch (e) {
     toast(`Couldn't use that folder: ${e}`);
   }
@@ -1134,17 +1135,17 @@ function viewSettings(): Node[] {
   const mb = cacheBytes === null ? "…" : `${(cacheBytes / 1048576).toFixed(1)} MB`;
   return [
     h("h1", {}, "Settings & privacy"),
-    ...(firstPart("settings") ? [h("p", { class: "lead" }, "RomCrate works without an account, collects nothing and only talks to the artwork sources listed here.")] : []),
+    ...(firstPart("settings") ? [h("p", { class: "lead" }, "RomStacker works without an account, collects nothing and only talks to the artwork sources listed here.")] : []),
     ...(parts("settings", [["Privacy", () => [
     h("div", { class: "card" }, h("ul", { class: "privacy", style: "margin:0;padding-left:18px" },
       h("li", {}, h("strong", {}, "No account, no telemetry. "), "There is no sign-up, no analytics and no crash reporting."),
-      h("li", {}, h("strong", {}, "Only known sites. "), "RomCrate connects over HTTPS to GitHub and libretro (free artwork and game databases), the LaunchBox games database and, if enabled, screenscraper.fr — nothing else, even if a server tries to redirect it."),
+      h("li", {}, h("strong", {}, "Only known sites. "), "RomStacker connects over HTTPS to GitHub and libretro (free artwork and game databases), the LaunchBox games database and, if enabled, screenscraper.fr — nothing else, even if a server tries to redirect it."),
       h("li", {}, h("strong", {}, "Clean files only. "), "Every image is fully decoded and re-saved as a fresh PNG, so nothing hidden in a download reaches your drive. Videos and manuals are checked to be real MP4/PDF files."),
-      h("li", {}, h("strong", {}, "Your files are safe. "), "RomCrate never deletes games, never writes outside the folders you pick, and backs up gamelist.xml before changing it."))),
+      h("li", {}, h("strong", {}, "Your files are safe. "), "RomStacker never deletes games, never writes outside the folders you pick, and backs up gamelist.xml before changing it."))),
     ]], ["Files and log", () => [
-    h("h2", {}, "RomCrate's own files"),
+    h("h2", {}, "RomStacker's own files"),
     h("div", { class: "card" },
-      h("div", { class: "desc" }, "RomCrate keeps two things of its own: the activity log, and downloaded databases and artwork indexes (so it doesn't re-download them every time). You choose where. Your games and artwork always go where you point RomCrate, never here."),
+      h("div", { class: "desc" }, "RomStacker keeps two things of its own: the activity log, and downloaded databases and artwork indexes (so it doesn't re-download them every time). You choose where. Your games and artwork always go where you point RomStacker, never here."),
       logInfo ? h("div", { class: "to", style: "margin-top:8px" }, `\u200E${dataFolderText(logInfo)}\u200E`) : null,
       h("div", { class: "row", style: "margin-top:10px" },
         h("button", { class: "btn", onclick: chooseDataFolder }, "Change folder…"),
@@ -1152,7 +1153,7 @@ function viewSettings(): Node[] {
       h("div", { class: "hint", style: "margin-top:6px" }, "Changing it moves the existing log and downloads to the new folder. The default is your system's usual place for app data — it always exists and is cleaned up when you uninstall.")),
     h("h2", {}, "Activity log"),
     h("div", { class: "card" },
-      logInfo ? toggle(logInfo.logEnabled, "Keep an activity log", "Everything RomCrate does — games found or not found and why, files skipped, errors — written to a daily .txt file (kept for 30 days). It stays on your computer.",
+      logInfo ? toggle(logInfo.logEnabled, "Keep an activity log", "Everything RomStacker does — games found or not found and why, files skipped, errors — written to a daily .txt file (kept for 30 days). It stays on your computer.",
         () => { const on = !logInfo!.logEnabled; invoke("set_log_enabled", { on }).then(() => { logInfo!.logEnabled = on; render(); }).catch((e) => toast(String(e))); }) : null,
       h("div", { class: "desc", style: "margin-top:8px" }, "Something went wrong? “Save problem report” makes a short .txt with just the problems from the last week, your user name taken out of the paths — easy to share when asking for help."),
       logButtons(),
@@ -1181,7 +1182,7 @@ function viewSettings(): Node[] {
       h("button", { class: "btn", onclick: async () => { await invoke("clear_cache"); cacheBytes = null; toast("Cache cleared"); render(); } }, "Clear cache")),
     ]], ["About", () => [
     h("div", { class: "card", style: "color:var(--muted);line-height:1.55" },
-      `RomCrate ${catalog.version} — free and open source (MIT). Artwork from the libretro-thumbnails project and the LaunchBox Games Database`,
+      `RomStacker ${catalog.version} — free and open source (MIT). Artwork from the libretro-thumbnails project and the LaunchBox Games Database`,
       catalog.screenscraperAvailable ? " and ScreenScraper" : "",
       ". Game identification uses the No-Intro and Redump databases published by libretro. All artwork belongs to its respective owners."),
     ]]], "tabs").filter(Boolean) as Node[]),
@@ -1197,6 +1198,8 @@ interface ImportItem {
   confidence: Confidence; reason: string; destName: string; destFolder?: string;
   state: { kind: "ready" | "already-there" | "conflict" | "needs-system" | "skipped"; detail?: string };
   warnings: string[];
+  /** A zipped disc game: these files are unzipped into the library; the zip is kept. */
+  unzip?: { index: number; name: string; size: number; crc: number }[];
 }
 interface ImportPlan {
   dest: string; mode: "copy" | "move"; items: ImportItem[];
@@ -1396,7 +1399,7 @@ function importHistory(out: (Node | null)[]) {
 function viewImport(): Node[] {
   const out: (Node | null)[] = [
     h("h1", {}, "Import & sort games"),
-    h("p", { class: "lead" }, "Point RomCrate at a messy folder (or a .zip). It works out which console every game is for — by looking inside the files, not just their names — and puts each one into a console folder in your ROMs folder. You'll see everything before anything is copied."),
+    h("p", { class: "lead" }, "Point RomStacker at a messy folder (or a .zip). It works out which console every game is for — by looking inside the files, not just their names — and puts each one into a console folder in your ROMs folder. You'll see everything before anything is copied."),
   ];
 
   // 1. From / to / how
@@ -1409,7 +1412,7 @@ function viewImport(): Node[] {
         prefs.importSources.length ? h("div", { class: "chips", style: "margin-top:8px" }, prefs.importSources.map((r) => h("span", { class: "chip", title: r }, h("span", { class: "path" }, `‎${r}‎`),
           h("button", { class: "x", title: "Remove", disabled: imp.running, onclick: () => { prefs.importSources = prefs.importSources.filter((x) => x !== r); savePrefs(); imp.plan = null; render(); } }, "×")))) : null,
         prefs.importSources.some(isBroadFolder) ? h("div", { class: "banner info", style: "margin-top:10px" },
-          "That's a whole personal folder (or drive), so RomCrate looks through everything in it — other programs' files and saves too. That's safe (it only reads), but slower. For a quicker, cleaner check, pick the folder your downloaded games are in.") : null),
+          "That's a whole personal folder (or drive), so RomStacker looks through everything in it — other programs' files and saves too. That's safe (it only reads), but slower. For a quicker, cleaner check, pick the folder your downloaded games are in.") : null),
       h("div", { class: "field" }, h("label", {}, "Into your ROMs folder"),
         h("div", { class: "row" },
           h("button", { class: "btn", onclick: pickImportDest, disabled: imp.running }, prefs.importDest ? "Change…" : "Choose folder…"),
@@ -1502,7 +1505,10 @@ function viewImport(): Node[] {
         onclick: () => { if (!canTick || imp.running) return; if (imp.exclude.has(it.id)) imp.exclude.delete(it.id); else imp.exclude.add(it.id); render(); },
       }),
       h("div", {},
-        h("div", { class: "n" }, it.name, it.files.length > 1 ? h("span", { style: "color:var(--faint);font-weight:400" }, `  + ${it.files.length - 1} file${it.files.length > 2 ? "s" : ""}`) : null),
+        h("div", { class: "n" }, it.name,
+          it.unzip?.length
+            ? h("span", { style: "color:var(--faint);font-weight:400" }, `  unzips to ${it.unzip.length} file${it.unzip.length > 1 ? "s" : ""}`)
+            : it.files.length > 1 ? h("span", { style: "color:var(--faint);font-weight:400" }, `  + ${it.files.length - 1} file${it.files.length > 2 ? "s" : ""}`) : null),
         h("div", { class: "why" }, `${it.systemName ? it.systemName + " — " : ""}${it.reason} · ${bytes(it.size)}`),
         target ? h("div", { class: "to" }, target) : null,
         it.state.detail ? h("div", { class: "warnline" }, it.state.detail) : null,
@@ -1556,7 +1562,7 @@ async function tuneCheck(keepResult = false) {
 
 async function tuneApply() {
   const names = [...new Set(tune.plan!.consoles.filter((c) => tune.chosen.has(c.id)).map((c) => c.emulator.split(" · ")[0]))];
-  if (!confirm(`RomCrate will close ${names.join(", ")} on the handheld before changing settings, so they can't overwrite them.\n\nFinish and save any game that's running first. Continue?`)) return;
+  if (!confirm(`RomStacker will close ${names.join(", ")} on the handheld before changing settings, so they can't overwrite them.\n\nFinish and save any game that's running first. Continue?`)) return;
   tune.applying = true; render();
   try {
     tune.result = await invoke<ApplyResult>("settings_apply", { ids: [...tune.chosen] }); tune.resultKind = "apply";
@@ -1568,11 +1574,11 @@ async function tuneApply() {
 }
 
 async function tuneUndo() {
-  if (!confirm("Put back the emulator settings as they were before RomCrate changed them?\n\nRomCrate will close the emulators first.")) return;
+  if (!confirm("Put back the emulator settings as they were before RomStacker changed them?\n\nRomStacker will close the emulators first.")) return;
   tune.applying = true; render();
   try {
     tune.result = await invoke<ApplyResult>("settings_undo", { serial: snd.serial, systems: tuneSystems() }); tune.resultKind = "undo";
-    toast(tune.result.changedFiles ? "Original settings put back." : "Nothing to undo — RomCrate hadn't changed anything.");
+    toast(tune.result.changedFiles ? "Original settings put back." : "Nothing to undo — RomStacker hadn't changed anything.");
   } catch (e) { toast(String(e)); }
   tune.applying = false; tune.plan = null; render();
 }
@@ -1617,7 +1623,7 @@ async function gamesApply() {
   savePrefs();
   const choices = rows.filter((g) => g.kind !== "checklist" && g.settingsFile).map((g) => ({ system: g.system, file: g.file, settingsFile: g.settingsFile!, value: tune.pick.get(g.file)! }));
   if (choices.length) {
-    if (!confirm(`RomCrate will close the emulators for these ${choices.length} game(s) on the handheld before changing their settings.\n\nFinish and save any game that's running first. Continue?`)) return;
+    if (!confirm(`RomStacker will close the emulators for these ${choices.length} game(s) on the handheld before changing their settings.\n\nFinish and save any game that's running first. Continue?`)) return;
     tune.applying = true; render();
     try {
       tune.result = await invoke<ApplyResult>("pergame_apply", { serial: snd.serial, choices }); tune.resultKind = "apply";
@@ -1634,7 +1640,7 @@ async function gamesApply() {
 function viewGames(out: (Node | null)[]) {
   if (!tune.games) {
     out.push(h("div", { class: "card" },
-      h("div", { class: "desc" }, "RomCrate lists every game on the handheld that can have its own setting (PS1, N64, Wii/GameCube, PSP, PS2), reads what each is set to now, and suggests changes where there's a reason. Nothing is changed until you apply."),
+      h("div", { class: "desc" }, "RomStacker lists every game on the handheld that can have its own setting (PS1, N64, Wii/GameCube, PSP, PS2), reads what each is set to now, and suggests changes where there's a reason. Nothing is changed until you apply."),
       h("div", { class: "row", style: "margin-top:10px" },
         h("button", { class: "btn primary", disabled: tune.scanning, onclick: () => gamesScan() }, tune.scanning ? (tune.scanPct ? `Getting the games database… ${tune.scanPct}%` : "Reading your games…") : "Check my games"))));
     return;
@@ -1643,7 +1649,7 @@ function viewGames(out: (Node | null)[]) {
   if (!games.length) { out.push(h("div", { class: "card" }, "No games found on the handheld that can have their own settings.")); return; }
   const suggested = games.filter((g) => g.suggestion && gameChosen(g) !== g.suggestion.value);
   out.push(h("div", { class: "banner info", style: "margin-bottom:12px" }, h("div", {},
-    "Each game uses its console's setting unless you give it its own. Played a game and it ", h("b", {}, "runs slow"), "? Step it down. Runs perfectly but ", h("b", {}, "could look sharper"), "? Step it up. RomCrate writes that game's own settings file and keeps everything else as it was.")));
+    "Each game uses its console's setting unless you give it its own. Played a game and it ", h("b", {}, "runs slow"), "? Step it down. Runs perfectly but ", h("b", {}, "could look sharper"), "? Step it up. RomStacker writes that game's own settings file and keeps everything else as it was.")));
   out.push(h("div", { class: "row", style: "margin-bottom:10px" },
     h("input", { type: "search", class: "game-search", placeholder: "Find a game…", value: tune.filter, oninput: (e: Event) => {
       // Filter in place (a redraw would take the cursor out of the box).
@@ -1693,7 +1699,7 @@ const TUNE_BADGE: Record<string, [string, string]> = {
 function viewTune(): Node[] {
   const out: (Node | null)[] = [
     h("h1", {}, "Game settings"),
-    h("p", { class: "lead" }, "Graphics and performance settings for each console's emulator on your handheld — sharp, full-speed, and right for both the handheld screen and the TV. RomCrate changes only these settings, keeps a backup of every file it touches, and can put everything back."),
+    h("p", { class: "lead" }, "Graphics and performance settings for each console's emulator on your handheld — sharp, full-speed, and right for both the handheld screen and the TV. RomStacker changes only these settings, keeps a backup of every file it touches, and can put everything back."),
   ];
   if (!handheldGate(out, "Changing settings on the handheld")) return out.filter((x): x is Node => !!x);
   out.push(h("div", { class: "seg", style: "margin:18px 0 6px" },
@@ -1713,21 +1719,21 @@ function viewTune(): Node[] {
   out.push(stepH(2, "Your emulators"));
   if (!tune.plan) {
     out.push(h("div", { class: "card" },
-      h("div", { class: "desc" }, "RomCrate looks at the consoles in your game folders and on the handheld, and at the emulators installed there. Nothing is changed yet."),
+      h("div", { class: "desc" }, "RomStacker looks at the consoles in your game folders and on the handheld, and at the emulators installed there. Nothing is changed yet."),
       h("div", { class: "row", style: "margin-top:10px" },
         h("button", { class: "btn primary", disabled: tune.checking || tune.applying, onclick: () => tuneCheck() }, tune.checking ? "Looking at the handheld…" : "Check my emulators"),
-        h("button", { class: "btn", disabled: tune.checking || tune.applying, onclick: tuneUndo }, "Undo RomCrate's changes"))));
+        h("button", { class: "btn", disabled: tune.checking || tune.applying, onclick: tuneUndo }, "Undo RomStacker's changes"))));
   } else {
     const p = tune.plan;
     out.push(h("div", { class: "banner info", style: "margin-bottom:12px" }, `${p.screens} If you later use a 4K TV, these still work — they just won't use the extra sharpness.`));
-    if (!p.consoles.length) out.push(h("div", { class: "card" }, "No consoles found that RomCrate has settings for yet."));
+    if (!p.consoles.length) out.push(h("div", { class: "card" }, "No consoles found that RomStacker has settings for yet."));
     planCards(out, p, tune.chosen, true);
     const n = tune.chosen.size;
     out.push(h("div", { class: "row", style: "margin-top:12px" },
       h("button", { class: "btn primary big", disabled: !n || tune.applying || !osAllowsSettings(), onclick: tuneApply }, tune.applying ? "Applying…" : `Apply to handheld (${n} console${n === 1 ? "" : "s"})`),
       h("button", { class: "btn", disabled: tune.applying, onclick: () => tuneCheck() }, "Check again"),
-      h("button", { class: "btn", disabled: tune.applying, onclick: tuneUndo }, "Undo RomCrate's changes")),
-      h("div", { class: "hint", style: "margin-top:6px" }, "Close the emulators first? RomCrate does it for you when you apply, so they can't overwrite the new settings. Save your game before applying."));
+      h("button", { class: "btn", disabled: tune.applying, onclick: tuneUndo }, "Undo RomStacker's changes")),
+      h("div", { class: "hint", style: "margin-top:6px" }, "Close the emulators first? RomStacker does it for you when you apply, so they can't overwrite the new settings. Save your game before applying."));
   }
   if (tune.result) {
     out.push(h("h2", {}, tune.resultKind === "undo" ? "Undo" : "Applied"),
@@ -1794,7 +1800,7 @@ async function gsOpen(id: string) {
 
 async function gsApply() {
   const picks = [...gs.pick.entries()].map(([file, style]) => ({ system: gs.games.find((g) => g.file === file)!.system, file, style }));
-  if (!confirm(`Change the picture style for ${picks.length} game${picks.length === 1 ? "" : "s"}?\n\nRomCrate closes RetroArch first. Undo RomCrate's changes removes these files again.`)) return;
+  if (!confirm(`Change the picture style for ${picks.length} game${picks.length === 1 ? "" : "s"}?\n\nRomStacker closes RetroArch first. Undo RomStacker's changes removes these files again.`)) return;
   gs.busy = true; render();
   try {
     gs.result = await invoke<ApplyResult>("style_apply", { serial: snd.serial, picks });
@@ -1819,7 +1825,7 @@ function gameStyles(c: ConsoleTune): Node {
         const val = gs.pick.has(g.file) ? gs.pick.get(g.file)! : g.style;
         return h("div", { class: `game-row ${gs.pick.has(g.file) ? "changed" : ""}` },
           h("div", {}, h("div", { class: "t" }, g.name),
-            h("div", { class: "hint" }, g.own ? "Has a shader preset of your own — RomCrate leaves this game alone" : val ? "Own style" : `Console style (${consoleLabel})`)),
+            h("div", { class: "hint" }, g.own ? "Has a shader preset of your own — RomStacker leaves this game alone" : val ? "Own style" : `Console style (${consoleLabel})`)),
           g.own ? h("span", { class: "pill" }, "Yours") :
             h("select", { class: "input", style: "min-width:220px", onchange: (e: Event) => {
               const v = (e.target as HTMLSelectElement).value;
@@ -1864,7 +1870,7 @@ async function pmCheck() {
 }
 
 async function pmApply() {
-  if (!confirm("RomCrate will close RetroArch on the handheld before switching the play mode, so it can't overwrite the change.\n\nFinish and save any game that's running first. Continue?")) return;
+  if (!confirm("RomStacker will close RetroArch on the handheld before switching the play mode, so it can't overwrite the change.\n\nFinish and save any game that's running first. Continue?")) return;
   pm.busy = true; render();
   try {
     pm.result = await invoke<ApplyResult>("playmode_apply", { ids: [...pm.chosen] });
@@ -1881,7 +1887,7 @@ function viewPlayMode(out: (Node | null)[]) {
   const name = (list: ModeChoice[], id: string) => list.find((x) => x.id === id)?.label ?? id;
   out.push(stepH(2, "How you'll play"),
     h("div", { class: "card" },
-      h("div", { class: "desc", style: "margin-top:0" }, pm.current ? `Now set for: ${name(c.screens, pm.current[0])}, ${name(c.controllers, pm.current[1]).toLowerCase()}.` : "RomCrate hasn't set a play mode on this handheld yet."),
+      h("div", { class: "desc", style: "margin-top:0" }, pm.current ? `Now set for: ${name(c.screens, pm.current[0])}, ${name(c.controllers, pm.current[1]).toLowerCase()}.` : "RomStacker hasn't set a play mode on this handheld yet."),
       h("div", { class: "field" }, h("label", {}, "Screen"),
         seg(c.screens.map((x) => [x.id, x.label] as [string, string]), prefs.playScreen, (v) => { prefs.playScreen = v; savePrefs(); pm.plan = null; render(); }),
         h("div", { class: "hint" }, c.screens.find((x) => x.id === prefs.playScreen)?.desc ?? "")),
@@ -1898,8 +1904,8 @@ function viewPlayMode(out: (Node | null)[]) {
     out.push(h("div", { class: "row", style: "margin-top:12px" },
       h("button", { class: "btn primary big", disabled: !n || pm.busy || !osAllowsSettings(), onclick: pmApply }, pm.busy ? "Switching…" : `Switch to ${name(c.screens, prefs.playScreen)}, ${name(c.controllers, prefs.playController).toLowerCase()}`),
       h("button", { class: "btn", disabled: pm.busy, onclick: pmCheck }, "Check again"),
-      h("button", { class: "btn", disabled: pm.busy, onclick: tuneUndo }, "Undo RomCrate's changes")),
-      h("div", { class: "hint", style: "margin-top:6px" }, "Undo puts back every emulator setting RomCrate changed, including Each console."));
+      h("button", { class: "btn", disabled: pm.busy, onclick: tuneUndo }, "Undo RomStacker's changes")),
+      h("div", { class: "hint", style: "margin-top:6px" }, "Undo puts back every emulator setting RomStacker changed, including Each console."));
   }
   if (pm.result) out.push(h("h2", {}, "Switched"), h("div", { class: "log" }, pm.result.lines.map((l) => h("div", { class: l.startsWith("FAILED") ? "error" : "" }, l))), logButtons());
 }
@@ -1931,12 +1937,12 @@ async function loadIdentity(serial: string) {
   try {
     snd.identity[serial] = await invoke<Identity>("device_identity", { serial });
   } catch (e) {
-    snd.identity[serial] = { manufacturer: "", model: "", android: "", os: "other", osLabel: "an unknown system", deviceId: null, caution: `RomCrate couldn't read which system this handheld runs (${e}). Sending files is still safe; RomCrate asks before changing any settings.` };
+    snd.identity[serial] = { manufacturer: "", model: "", android: "", os: "other", osLabel: "an unknown system", deviceId: null, caution: `RomStacker couldn't read which system this handheld runs (${e}). Sending files is still safe; RomStacker asks before changing any settings.` };
   }
   if (view === "send" || view === "tune") render();
 }
 
-/** Settings may be written: the system is one RomCrate knows, or you said it's OK. */
+/** Settings may be written: the system is one RomStacker knows, or you said it's OK. */
 function osAllowsSettings(): boolean {
   const id = snd.identity[snd.serial];
   return !!id && (id.os !== "other" || !!prefs.osOk[snd.serial]);
@@ -1952,7 +1958,7 @@ function identityCards(out: (Node | null)[]) {
   if (found && found.id !== prefs.device && answered !== prefs.device) {
     out.push(h("div", { class: "banner" }, h("div", {},
       h("div", {}, h("b", {}, `This handheld looks like the ${found.name}`), ` (${id.osLabel}). `,
-        mine ? `RomCrate is set up for the ${mine.name}.` : "You haven't picked a device in RomCrate yet."),
+        mine ? `RomStacker is set up for the ${mine.name}.` : "You haven't picked a device in RomStacker yet."),
       h("div", { class: "row", style: "margin-top:10px" },
         h("button", { class: "btn primary", onclick: () => { prefs.deviceAnswered[snd.serial] = found.id; applyDevice(found.id, true); } }, `Use ${found.name}`),
         mine ? h("button", { class: "btn", onclick: () => { prefs.deviceAnswered[snd.serial] = prefs.device; savePrefs(); render(); } }, `Keep ${mine.name}`) : null))));
@@ -1962,7 +1968,7 @@ function identityCards(out: (Node | null)[]) {
       h("div", {}, id.caution),
       h("label", { class: "row", style: "margin-top:10px;gap:8px" },
         h("input", { type: "checkbox", checked: !!prefs.osOk[snd.serial], onchange: (e: Event) => { prefs.osOk[snd.serial] = (e.target as HTMLInputElement).checked; savePrefs(); render(); } }),
-        "I understand — let RomCrate change emulator settings on this handheld (it still backs up every file first)"))));
+        "I understand — let RomStacker change emulator settings on this handheld (it still backs up every file first)"))));
   }
 }
 
@@ -2075,7 +2081,7 @@ function viewHandheldArt(out: (Node | null)[], step = 0) {
   out.push(step ? stepH(step, "Games already on the handheld") : h("h2", {}, "Games already on the handheld"));
   if (!hh.active && !hh.staging) {
     out.push(h("div", { class: "card" },
-      h("div", { class: "desc" }, "Got games on the handheld that aren't on this computer? RomCrate reads their names over the cable, gets their artwork here, and copies only the new pictures and Pegasus files back. The games themselves stay on the handheld."),
+      h("div", { class: "desc" }, "Got games on the handheld that aren't on this computer? RomStacker reads their names over the cable, gets their artwork here, and copies only the new pictures and Pegasus files back. The games themselves stay on the handheld."),
       hh.found && !hh.found.games ? h("div", { class: "banner warn", style: "margin-top:10px" }, "No games found in a ROMs folder on the handheld.") : null,
       h("div", { class: "row", style: "margin-top:10px" },
         h("button", { class: "btn", disabled: snd.running || !snd.volumes.length, onclick: hhStart }, "Get artwork for games on the handheld"))));
@@ -2101,7 +2107,7 @@ function handheldGate(out: (Node | null)[], purpose: string): boolean {
   if (!st.found) {
     out.push(stepH(1, "Android's USB tool"),
       h("div", { class: "card" },
-        h("div", { class: "desc" }, `${purpose} needs “adb”, Android's own USB tool from Google (about 10 MB, part of “platform-tools”). RomCrate downloads it from dl.google.com, checks it against Google's published checksum, and keeps it in RomCrate's folder. It's never bundled with RomCrate.`),
+        h("div", { class: "desc" }, `${purpose} needs “adb”, Android's own USB tool from Google (about 10 MB, part of “platform-tools”). RomStacker downloads it from dl.google.com, checks it against Google's published checksum, and keeps it in RomStacker's folder. It's never bundled with RomStacker.`),
         h("div", { class: "hint", style: "margin-top:6px" }, "By downloading you accept Google's terms for platform-tools: ", h("span", { class: "path" }, snd.terms)),
         h("div", { class: "row", style: "margin-top:10px" },
           h("button", { class: "btn primary", disabled: snd.installing, onclick: installAdb }, snd.installing ? `Downloading… ${snd.installPct}%` : "Download the USB tool from Google"))));
@@ -2130,7 +2136,7 @@ function handheldGate(out: (Node | null)[], purpose: string): boolean {
           h("li", {}, "Plug it in with a USB cable that carries data, and tap “Allow” when asked."),
           h("li", {}, "This screen notices it within a few seconds.")),
         h("div", { class: "hint" }, "USB debugging only lets this computer copy files and run Android's own commands while you allow it. You can turn it off again afterwards."),
-        h("div", { class: "hint", style: "margin-top:8px" }, "Handheld running Linux (AYN Linux, ROCKNIX, Knulli, muOS…)? Those don't have USB debugging, so RomCrate can't reach them over the cable — and won't change anything on them. Put the SD card in this computer instead and choose its ROMs folder in Your games.")),
+        h("div", { class: "hint", style: "margin-top:8px" }, "Handheld running Linux (AYN Linux, ROCKNIX, Knulli, muOS…)? Those don't have USB debugging, so RomStacker can't reach them over the cable — and won't change anything on them. Put the SD card in this computer instead and choose its ROMs folder in Your games.")),
     snd.error ? h("div", { class: "hint", style: "color:var(--bad);margin-top:8px" }, snd.error) : null));
   return false;
 }
@@ -2233,7 +2239,7 @@ async function boot() {
   photos = await invoke<Record<string, string>>("device_photos").catch(() => ({}));
   // An import cut off by a crash or power cut is put back as it was.
   invoke<string[]>("import_recover").then((lines) => {
-    if (lines.length) toast(`RomCrate's last import was cut off. ${lines.length === 1 ? "That game was" : `Those ${lines.length} games were`} put back as they were — see the log.`);
+    if (lines.length) toast(`RomStacker's last import was cut off. ${lines.length === 1 ? "That game was" : `Those ${lines.length} games were`} put back as they were — see the log.`);
   }).catch(() => {});
   await listen("import-event", (ev) => handleImportEvent(ev.payload));
   await listen("send-event", (ev) => handleSendEvent(ev.payload));
@@ -2254,5 +2260,5 @@ async function boot() {
 }
 
 boot().catch((e) => {
-  document.getElementById("main")!.replaceChildren(h("div", { class: "banner warn" }, `RomCrate failed to start: ${e}`));
+  document.getElementById("main")!.replaceChildren(h("div", { class: "banner warn" }, `RomStacker failed to start: ${e}`));
 });

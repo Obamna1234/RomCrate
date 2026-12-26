@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — RomCrate is now RomStacker
+
+- **New name: RomStacker.** Another app called RomCrate already existed, so the name changed. Nothing else about how it works.
+- **Updating keeps everything.** On its first start, RomStacker renames RomCrate's folders (settings, log, kept pictures, import history, downloads) to its own name — nothing is copied or merged. Your saved choices (device, launcher, …) carry over too.
+- **RomCrate's work is still RomStacker's own:** emulator settings files, their backups and the lists kept on the handheld that RomCrate wrote are recognised, so Undo and Put back keep working for them.
+- On Windows, the old RomCrate app stays installed next to RomStacker until you uninstall it (Settings → Apps → RomCrate). Leave "Delete the application data" unticked: that data is now RomStacker's.
+- The command-line tool is now `romstacker-cli`.
+- **Zipped disc games are unzipped while importing.** PS1, PS2, PSP, GameCube, Wii, Saturn, Dreamcast and other disc games downloaded as a `.zip` can't be played zipped, so Import & sort now unzips them straight into the console's folder. No extra tool is needed (RomStacker has its own unzipper). The console is worked out from inside the zipped disc. Each unzipped file is checked against the zip's own checksum before it gets its name. The zip itself is never changed or removed, even in Move mode, and Undo removes the unzipped files again. Cartridge and arcade zips stay zipped, because their emulators play zips.
+- A `.7z` disc game now says plainly to unpack it with 7-Zip first, instead of being copied as a file the emulator can't open.
+- A zip holding the PS3 "PS2 Classics" version of a game (`ISO.BIN.ENC`) is flagged: PS2 emulators can't use it.
+
 ## 0.8.0 (beta 0.8.0-1) — Safer with your files
 
 A test version: everything below passed the automated tests on Windows, macOS and Linux, but the handheld features still need trying on a real device.

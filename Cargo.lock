@@ -3297,14 +3297,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "romcrate"
-version = "0.7.0"
+name = "romstacker"
+version = "0.8.0-1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
  "dirs",
  "image",
- "romcrate-core",
+ "romstacker-core",
  "serde",
  "serde_json",
  "tauri",
@@ -3315,18 +3315,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "romcrate-cli"
-version = "0.7.0"
+name = "romstacker-cli"
+version = "0.8.0-1"
 dependencies = [
  "anyhow",
- "romcrate-core",
+ "romstacker-core",
  "serde_json",
  "tokio",
 ]
 
 [[package]]
-name = "romcrate-core"
-version = "0.7.0"
+name = "romstacker-core"
+version = "0.8.0-1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",

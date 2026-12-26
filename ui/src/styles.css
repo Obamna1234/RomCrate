@@ -1,4 +1,4 @@
-/* RomCrate — calm slate panels, one amber colour for "do this next",
+/* RomStacker — calm slate panels, one amber colour for "do this next",
    and line drawings of the devices as the one bold element. */
 :root {
   --bg: #161a24;
@@ -405,7 +405,7 @@ h1 + .parts { margin-top: 16px; }
 .art.photo img { max-height: 100%; max-width: 100%; object-fit: contain; border-radius: 8px; }
 .chip-art.photo img { max-height: 40px; max-width: 80px; object-fit: contain; border-radius: 5px; }
 
-/* ---------- keep yours or use RomCrate's ---------- */
+/* ---------- keep yours or use RomStacker's ---------- */
 .compare-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
 .cmp { background: var(--surface); box-shadow: var(--lift); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 14px; }
 .cmp-head .t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

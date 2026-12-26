@@ -1,4 +1,4 @@
-// Simple line icons drawn for RomCrate (24×24, stroke = currentColor).
+// Simple line icons drawn for RomStacker (24×24, stroke = currentColor).
 
 const P: Record<string, string> = {
   home: `<path d="M4 11 12 4l8 7"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/>`,
