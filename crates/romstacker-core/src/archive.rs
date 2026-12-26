@@ -338,3 +338,188 @@ mod tests {
         assert_eq!(errs.len(), 1);
     }
 }
+
+/// One file inside a zipped disc game that will be unpacked into the library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZipEntry {
+    /// Position in the zip.
+    pub index: usize,
+    /// Its name inside the zip ("Game (Track 1).bin"); folders use '/'.
+    pub name: String,
+    pub size: u64,
+    pub crc: u32,
+}
+
+/// The files of a zip (no folders, no links, nothing that escapes the zip),
+/// or `None` when it can't be read or isn't safe to unpack.
+pub fn entries(zip: &Path) -> Option<Vec<ZipEntry>> {
+    let mut ar = zip::ZipArchive::new(File::open(zip).ok()?).ok()?;
+    if ar.len() > MAX_ENTRIES {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut total = 0u64;
+    for i in 0..ar.len() {
+        let e = ar.by_index_raw(i).ok()?;
+        if e.is_dir() {
+            continue;
+        }
+        if is_symlink(&e) || e.encrypted() {
+            return None;
+        }
+        let rel = e.enclosed_name()?;
+        let name = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        // Zip bombs: refused up front (and again while unpacking).
+        if e.size() > e.compressed_size().max(1).saturating_mul(MAX_RATIO) && e.size() > 1 << 20 {
+            return None;
+        }
+        total = total.saturating_add(e.size());
+        out.push(ZipEntry {
+            index: i,
+            name,
+            size: e.size(),
+            crc: e.crc32(),
+        });
+    }
+    (total <= MAX_TOTAL_BYTES).then_some(out)
+}
+
+/// The first `max` bytes of one file in a zip, written to a temporary file
+/// with the same extension (so the usual disc checks can look at it).
+pub fn head_to_temp(zip: &Path, entry: &ZipEntry, max: u64) -> Option<tempfile::NamedTempFile> {
+    let mut ar = zip::ZipArchive::new(File::open(zip).ok()?).ok()?;
+    let e = ar.by_index(entry.index).ok()?;
+    let ext = Path::new(&entry.name)
+        .extension()
+        .map(|x| format!(".{}", x.to_string_lossy()))
+        .unwrap_or_default();
+    let mut tmp = tempfile::Builder::new()
+        .prefix("romstacker-peek-")
+        .suffix(&ext)
+        .tempfile()
+        .ok()?;
+    // Bounded: never more than `max`, whatever the zip says.
+    std::io::copy(&mut e.take(max), tmp.as_file_mut()).ok()?;
+    tmp.as_file_mut().flush().ok()?;
+    Some(tmp)
+}
+
+/// Unpack chosen files of a zip to exactly these places. Each file is written
+/// as `<target>.part`, flushed to disk, read back and checked against the
+/// zip's own checksum, and only then given its real name; existing files are
+/// never replaced (an identical one is left as it is and not returned). On any
+/// problem everything written here is removed again. The zip is never changed.
+/// Returns the files that were written.
+pub fn unpack_entries(
+    zip: &Path,
+    entries: &[ZipEntry],
+    targets: &[PathBuf],
+    cancel: &std::sync::atomic::AtomicBool,
+    on_bytes: &mut dyn FnMut(u64),
+) -> anyhow::Result<Vec<PathBuf>> {
+    anyhow::ensure!(
+        entries.len() == targets.len(),
+        "internal: targets don't match"
+    );
+    let mut written: Vec<PathBuf> = Vec::new();
+    let res = (|| -> anyhow::Result<()> {
+        let mut ar = zip::ZipArchive::new(File::open(zip)?)?;
+        let mut buf = vec![0u8; 4 << 20];
+        for (ent, dst) in entries.iter().zip(targets) {
+            if let Ok(m) = std::fs::metadata(dst) {
+                if m.len() == ent.size && crate::import::file_crc(dst)? == ent.crc {
+                    continue; // already unpacked earlier
+                }
+                anyhow::bail!("{} already exists — not overwritten", dst.display());
+            }
+            let mut e = ar.by_index(ent.index)?;
+            let same_entry = e.enclosed_name().is_some_and(|n| {
+                n.components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/")
+                    == ent.name
+            }) && e.size() == ent.size
+                && e.crc32() == ent.crc;
+            anyhow::ensure!(
+                same_entry,
+                "the zip has changed since the preview — look again before importing"
+            );
+            anyhow::ensure!(
+                ent.size <= e.compressed_size().max(1).saturating_mul(MAX_RATIO)
+                    || ent.size <= 1 << 20,
+                "{} looks like a zip bomb",
+                ent.name
+            );
+            if let Some(d) = dst.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            let part = {
+                let mut s = dst.as_os_str().to_owned();
+                s.push(".part");
+                PathBuf::from(s)
+            };
+            let mut out = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&part)?;
+            let streamed = (|| -> anyhow::Result<()> {
+                let mut n_total = 0u64;
+                loop {
+                    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                        anyhow::bail!("cancelled");
+                    }
+                    // The zip library checks the zip's checksum when it reaches the end.
+                    let n = e.read(&mut buf)?;
+                    if n == 0 {
+                        break;
+                    }
+                    n_total += n as u64;
+                    anyhow::ensure!(
+                        n_total <= ent.size,
+                        "{} unpacks to more than it says — refusing (possible zip bomb)",
+                        ent.name
+                    );
+                    out.write_all(&buf[..n])?;
+                    on_bytes(n as u64);
+                }
+                anyhow::ensure!(n_total == ent.size, "{} is cut short in the zip", ent.name);
+                out.sync_all()?;
+                Ok(())
+            })();
+            drop(out);
+            if let Err(err) = streamed {
+                let _ = std::fs::remove_file(&part);
+                return Err(err);
+            }
+            // Read back what reached the disk.
+            if crate::import::file_crc(&part)? != ent.crc {
+                let _ = std::fs::remove_file(&part);
+                anyhow::bail!(
+                    "the unzipped {} didn't match the zip (drive or cable problem?) — removed",
+                    ent.name
+                );
+            }
+            if let Err(err) = crate::paths::rename_new(&part, dst) {
+                let _ = std::fs::remove_file(&part);
+                return Err(err.into());
+            }
+            written.push(dst.clone());
+        }
+        Ok(())
+    })();
+    match res {
+        Ok(()) => Ok(written),
+        Err(e) => {
+            for w in &written {
+                let _ = std::fs::remove_file(w);
+            }
+            Err(e)
+        }
+    }
+}

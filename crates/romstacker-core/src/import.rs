@@ -88,6 +88,10 @@ pub struct ImportItem {
     pub dest_folder: Option<String>,
     pub state: ItemState,
     pub warnings: Vec<String>,
+    /// A zipped disc game: these files are unzipped into the library (the
+    /// zip, `files[0]`, is kept). Main file first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unzip: Vec<crate::archive::ZipEntry>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -297,6 +301,139 @@ fn chd_kind(path: &Path) -> Option<ChdKind> {
         off = u64::from_be_bytes(e[8..16].try_into().ok()?);
     }
     None
+}
+
+/// The console of a disc image (`size` is its full size: `pf` may hold only its start).
+fn disc_guess(pf: &Path, pext: &str, size: u64) -> Option<Guess> {
+    let mut guess = detect_disc(pf, pext);
+    if guess.is_none() && pext == "bin" {
+        // A .bin can also be a cartridge dump (Mega Drive, Atari…).
+        guess = detect_cart(
+            &read_head(pf, 0x10200),
+            pf.metadata().map(|m| m.len()).unwrap_or(0),
+        );
+    }
+    if guess.is_none() && pext == "chd" {
+        match chd_kind(pf) {
+            Some(ChdKind::GdRom) => {
+                guess = Some(Guess {
+                    system: "dreamcast",
+                    confidence: Confidence::Sure,
+                    reason: "Dreamcast GD-ROM (CHD)".into(),
+                })
+            }
+            Some(ChdKind::Dvd) if size > 1_900_000_000 => {
+                guess = Some(Guess {
+                    system: "ps2",
+                    confidence: Confidence::Likely,
+                    reason: "DVD-sized disc image (CHD) — PlayStation 2".into(),
+                })
+            }
+            _ => {}
+        }
+    }
+    guess
+}
+
+/// Disc image extensions that only ever mean a disc.
+const STRONG_DISC_EXTS: &[&str] = &[
+    "iso", "chd", "cue", "gdi", "ccd", "mds", "mdf", "cso", "zso", "pbp", "rvz", "wbfs", "gcz",
+    "ciso", "wia", "m3u", "ecm",
+];
+/// Files that belong with a disc image (tracks, subchannel data, sheets).
+const DISC_COMPANION_EXTS: &[&str] = &[
+    "sub", "sbi", "wav", "raw", "ape", "flac", "ogg", "mp3", "mdf",
+];
+/// How much of a zipped disc image is unpacked to look at it.
+const ZIP_PROBE_BYTES: u64 = 16 << 20;
+
+/// A zip that holds a disc game (PS1, PS2, PSP, GameCube, Wii, Saturn,
+/// Dreamcast…). Disc emulators can't play zips, so it is unpacked while
+/// importing; the zip itself is kept.
+#[derive(Debug, Clone)]
+struct ZippedDisc {
+    /// Main file first (playlist, then sheet, then the biggest image).
+    entries: Vec<crate::archive::ZipEntry>,
+    guess: Option<Guess>,
+}
+
+fn is_disc_system(id: &str) -> bool {
+    systems::by_id(id).is_some_and(|s| {
+        ["iso", "chd", "cue", "rvz", "cso", "gdi"]
+            .iter()
+            .any(|e| s.extensions.contains(e))
+    })
+}
+
+fn zipped_disc(zip: &Path) -> Option<ZippedDisc> {
+    let all = crate::archive::entries(zip)?;
+    let ext = |e: &crate::archive::ZipEntry| ext_of(Path::new(&e.name));
+    let mut keep = Vec::new();
+    for e in all {
+        let x = ext(&e);
+        if DISC_EXTS.contains(&x.as_str())
+            || DISC_COMPANION_EXTS.contains(&x.as_str())
+            || x == "zso"
+        {
+            keep.push(e);
+        } else if !NOT_GAME_EXTS.contains(&x.as_str()) {
+            return None; // something else (a cartridge, an arcade set…): stays zipped
+        }
+    }
+    let images: Vec<&crate::archive::ZipEntry> = keep
+        .iter()
+        .filter(|e| {
+            let x = ext(e);
+            DISC_EXTS.contains(&x.as_str())
+                && !matches!(x.as_str(), "cue" | "gdi" | "ccd" | "mds" | "m3u")
+        })
+        .collect();
+    let biggest = images.iter().max_by_key(|e| e.size).copied()?.clone();
+    let strong = keep
+        .iter()
+        .any(|e| STRONG_DISC_EXTS.contains(&ext(e).as_str()));
+    let bx = ext(&biggest);
+    let guess = crate::archive::head_to_temp(zip, &biggest, ZIP_PROBE_BYTES)
+        .and_then(|tmp| disc_guess(tmp.path(), &bx, biggest.size))
+        .filter(|g| is_disc_system(g.system));
+    // A lone .bin/.img is only taken for a disc when it looks like one inside
+    // (Mega Drive and other cartridge dumps are .bin too).
+    if !strong && guess.is_none() {
+        return None;
+    }
+    let rank = |e: &crate::archive::ZipEntry| match ext(e).as_str() {
+        "m3u" => 0,
+        "cue" | "gdi" | "ccd" | "mds" => 1,
+        _ if *e == biggest => 2,
+        _ => 3,
+    };
+    keep.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.name.cmp(&b.name)));
+    let guess = guess.map(|mut g| {
+        g.reason = format!("{} (inside the zip)", g.reason);
+        g
+    });
+    Some(ZippedDisc {
+        entries: keep,
+        guess,
+    })
+}
+
+/// Turn a zipped disc game's item into "unzip while importing", if the
+/// console it's for can use what comes out.
+fn attach_unzip(it: &mut ImportItem, z: ZippedDisc) {
+    let main = &z.entries[0];
+    let main_ext = ext_of(Path::new(&main.name));
+    if let Some(sys) = it.system.as_deref().and_then(systems::by_id) {
+        if !sys.extensions.contains(&main_ext.as_str()) {
+            return;
+        }
+    }
+    let file_name = main.name.rsplit('/').next().unwrap_or(&main.name);
+    it.dest_name = safe_component(file_name);
+    it.size = z.entries.iter().map(|e| e.size).sum();
+    it.reason
+        .push_str(" · zipped: it will be unzipped into your library (the zip is kept)");
+    it.unzip = z.entries;
 }
 
 /// Disc images: GameCube/Wii headers, Sega boot sectors, PlayStation SYSTEM.CNF, PSP, PC.
@@ -850,10 +987,14 @@ pub async fn plan(
             let pext = probe_file.as_deref().map(ext_of).unwrap_or_default();
 
             let mut guess: Option<Guess> = None;
+            let mut zipped: Option<ZippedDisc> = None;
             if let Some(pf) = &probe_file {
                 if ARCHIVE_EXTS.contains(&pext.as_str()) {
                     if pext == "zip" {
-                        if let Some((inner_ext, head, inner_size, count)) = zip_peek(pf) {
+                        if let Some(z) = zipped_disc(pf) {
+                            guess = z.guess.clone();
+                            zipped = Some(z);
+                        } else if let Some((inner_ext, head, inner_size, count)) = zip_peek(pf) {
                             guess = detect_cart(&head, inner_size).or_else(|| {
                                 by_ext(&inner_ext).map(|s| Guess {
                                     system: s,
@@ -869,33 +1010,7 @@ pub async fn plan(
                         }
                     }
                 } else if DISC_EXTS.contains(&pext.as_str()) {
-                    guess = detect_disc(pf, &pext);
-                    if guess.is_none() && pext == "bin" {
-                        // A .bin can also be a cartridge dump (Mega Drive, Atari…).
-                        guess = detect_cart(
-                            &read_head(pf, 0x10200),
-                            pf.metadata().map(|m| m.len()).unwrap_or(0),
-                        );
-                    }
-                    if guess.is_none() && pext == "chd" {
-                        match chd_kind(pf) {
-                            Some(ChdKind::GdRom) => {
-                                guess = Some(Guess {
-                                    system: "dreamcast",
-                                    confidence: Confidence::Sure,
-                                    reason: "Dreamcast GD-ROM (CHD)".into(),
-                                })
-                            }
-                            Some(ChdKind::Dvd) if size > 1_900_000_000 => {
-                                guess = Some(Guess {
-                                    system: "ps2",
-                                    confidence: Confidence::Likely,
-                                    reason: "DVD-sized disc image (CHD) — PlayStation 2".into(),
-                                })
-                            }
-                            _ => {}
-                        }
-                    }
+                    guess = disc_guess(pf, &pext, size);
                 } else {
                     let head = read_head(pf, 0x10200);
                     guess = detect_cart(&head, pf.metadata().map(|m| m.len()).unwrap_or(0));
@@ -1037,6 +1152,19 @@ pub async fn plan(
                 state,
                 warnings,
             );
+            if let Some(z) = zipped {
+                attach_unzip(&mut it, z);
+            }
+            if ext == "7z" && !matches!(it.state, ItemState::Skipped(_)) {
+                if let Some(sys) = it.system.as_deref().and_then(systems::by_id) {
+                    if !sys.extensions.contains(&"7z") {
+                        it.state = ItemState::Skipped(format!(
+                            "{} emulators can't open .7z files, and RomStacker can only unzip .zip files. Unpack it first with 7-Zip (free, from 7-zip.org), then import what comes out.",
+                            sys.name
+                        ));
+                    }
+                }
+            }
             if !missing.is_empty() && !matches!(it.state, ItemState::Skipped(_)) {
                 it.state = ItemState::Skipped("incomplete — fix or re-download it first".into());
             }
@@ -1057,7 +1185,7 @@ pub async fn plan(
     if opts.rename {
         if let Some(idf) = identifier {
             for it in items.iter_mut() {
-                if it.files.len() != 1 || it.state != ItemState::Ready {
+                if it.files.len() != 1 || !it.unzip.is_empty() || it.state != ItemState::Ready {
                     continue;
                 }
                 let Some(sys) = it.system.as_deref().and_then(systems::by_id) else {
@@ -1118,6 +1246,7 @@ fn item(
         dest_folder: None,
         state,
         warnings,
+        unzip: Vec::new(),
     }
 }
 
@@ -1152,7 +1281,7 @@ fn finish_plan(
     let mut needed = 0u64;
     // Where earlier games in this import will land (lower-case: Windows and
     // macOS treat "Game.nes" and "game.nes" as the same file).
-    let mut taken: HashMap<String, PathBuf> = HashMap::new();
+    let mut taken: HashMap<String, Src> = HashMap::new();
     // Only looked up when a game has a file over 4 GB.
     let mut limit: Option<Option<u64>> = None;
     for it in items.iter_mut() {
@@ -1178,6 +1307,7 @@ fn finish_plan(
         }
         if it.state == ItemState::Ready {
             let same = mode == Mode::Move
+                && it.unzip.is_empty()
                 && it
                     .files
                     .first()
@@ -1235,6 +1365,22 @@ fn finish_plan(
 /// Where each of an item's files will be written.
 fn targets(dest: &Path, it: &ImportItem) -> Vec<PathBuf> {
     let folder = it.dest_folder.clone().unwrap_or_default();
+    if !it.unzip.is_empty() {
+        // Unzipped files keep their names inside the zip (sheets name their
+        // tracks); only a single-file game's name can change.
+        return it
+            .unzip
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                if i == 0 && it.unzip.len() == 1 {
+                    join_safe(dest, &[&folder, &it.dest_name])
+                } else {
+                    join_safe(dest, &[&folder, &e.name])
+                }
+            })
+            .collect();
+    }
     let main_dir = it.files[0]
         .parent()
         .map(Path::to_path_buf)
@@ -1261,18 +1407,40 @@ fn targets(dest: &Path, it: &ImportItem) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Is `dst` already the very file that the item's `i`-th file would become?
+fn same_as_source(it: &ImportItem, i: usize, dst: &Path) -> bool {
+    let Ok(m) = fs::metadata(dst) else {
+        return false;
+    };
+    if let Some(e) = it.unzip.get(i) {
+        return m.len() == e.size && file_crc(dst).ok() == Some(e.crc);
+    }
+    let Some(src) = it.files.get(i) else {
+        return false;
+    };
+    m.len() == src.metadata().map(|s| s.len()).unwrap_or(u64::MAX)
+        && file_crc(dst).ok() == file_crc(src).ok()
+}
+
+/// How many files an item writes.
+fn file_count(it: &ImportItem) -> usize {
+    if it.unzip.is_empty() {
+        it.files.len()
+    } else {
+        it.unzip.len()
+    }
+}
+
 fn check_destination(dest: &Path, it: &mut ImportItem) {
     let t = targets(dest, it);
     let mut all_same = true;
-    for (src, dst) in it.files.iter().zip(&t) {
-        if src == dst {
+    for (i, dst) in t.iter().enumerate() {
+        if it.unzip.is_empty() && it.files.get(i) == Some(dst) {
             continue;
         }
         match fs::metadata(dst) {
-            Ok(m) => {
-                let same = m.len() == src.metadata().map(|s| s.len()).unwrap_or(u64::MAX)
-                    && file_crc(dst).ok() == file_crc(src).ok();
-                if !same {
+            Ok(_) => {
+                if !same_as_source(it, i, dst) {
                     it.state = ItemState::Conflict(format!(
                         "a different file called \"{}\" is already there",
                         dst.file_name()
@@ -1294,26 +1462,48 @@ fn check_destination(dest: &Path, it: &mut ImportItem) {
 /// twice is imported once; two different files both survive — a single-file
 /// game gets " (2)" added to its name, a game with several files (whose
 /// sheet names its other files) is left out with the reason.
-fn keep_apart(dest: &Path, it: &mut ImportItem, taken: &mut HashMap<String, PathBuf>) {
+/// Where a game in this import gets its file from (for spotting the same
+/// file twice). Checksums are only worked out when two games clash.
+#[derive(Debug, Clone)]
+enum Src {
+    File(PathBuf),
+    Zipped(u64, u32),
+    Several,
+}
+
+fn src_of(it: &ImportItem) -> Src {
+    match (file_count(it), it.unzip.first()) {
+        (1, Some(e)) => Src::Zipped(e.size, e.crc),
+        (1, None) => Src::File(it.files[0].clone()),
+        _ => Src::Several,
+    }
+}
+
+fn identity(s: &Src) -> Option<(u64, u32)> {
+    match s {
+        Src::Zipped(len, crc) => Some((*len, *crc)),
+        Src::File(p) => Some((fs::metadata(p).ok()?.len(), file_crc(p).ok()?)),
+        Src::Several => None,
+    }
+}
+
+fn keep_apart(dest: &Path, it: &mut ImportItem, taken: &mut HashMap<String, Src>) {
     let key = |p: &Path| p.to_string_lossy().to_lowercase();
-    let clash = |t: &[PathBuf], taken: &HashMap<String, PathBuf>| {
+    let clash = |t: &[PathBuf], taken: &HashMap<String, Src>| {
         t.iter().find_map(|p| taken.get(&key(p)).cloned())
     };
     let t = targets(dest, it);
     if let Some(first) = clash(&t, taken) {
-        let same = it.files.len() == 1
-            && fs::metadata(&first).map(|m| m.len()).ok()
-                == fs::metadata(&it.files[0]).map(|m| m.len()).ok()
-            && file_crc(&first).ok() == file_crc(&it.files[0]).ok();
+        // `first`: what an earlier game in this import puts there.
+        let mine = identity(&src_of(it));
+        let same = mine.is_some() && mine == identity(&first);
         if same {
             it.state = ItemState::AlreadyThere;
-            it.warnings.push(format!(
-                "The same file is also at {} — imported once",
-                first.display()
-            ));
+            it.warnings
+                .push("The same file is also elsewhere in this import — imported once".into());
             return;
         }
-        if it.files.len() > 1 {
+        if file_count(it) > 1 {
             it.state = ItemState::Conflict(
                 "another game in this import has the same name — import it on its own".into(),
             );
@@ -1338,8 +1528,9 @@ fn keep_apart(dest: &Path, it: &mut ImportItem, taken: &mut HashMap<String, Path
         check_destination(dest, it);
     }
     if it.state == ItemState::Ready {
+        let src = src_of(it);
         for p in targets(dest, it) {
-            taken.insert(key(&p), it.files[0].clone());
+            taken.insert(key(&p), src.clone());
         }
     }
 }
@@ -1348,6 +1539,9 @@ fn keep_apart(dest: &Path, it: &mut ImportItem, taken: &mut HashMap<String, Path
 const FAT32_MAX: u64 = (1 << 32) - 1;
 
 fn biggest_file(it: &ImportItem) -> u64 {
+    if !it.unzip.is_empty() {
+        return it.unzip.iter().map(|e| e.size).max().unwrap_or(0);
+    }
     it.files
         .iter()
         .filter_map(|f| fs::metadata(f).ok())
@@ -1487,7 +1681,7 @@ fn same_volume(a: &Path, b: &Path) -> bool {
     matches!((root(a), root(b)), (Some(x), Some(y)) if x == y)
 }
 
-fn file_crc(p: &Path) -> std::io::Result<u32> {
+pub(crate) fn file_crc(p: &Path) -> std::io::Result<u32> {
     let mut f = File::open(p)?;
     let mut h = crc32fast::Hasher::new();
     let mut buf = vec![0u8; 1 << 20];
@@ -1602,7 +1796,9 @@ pub fn execute_logged(
     // Re-check space right before writing (things may have changed since the preview).
     let needed: u64 = work
         .iter()
-        .filter(|i| !(plan.mode == Mode::Move && same_volume(&i.files[0], &plan.dest)))
+        .filter(|i| {
+            !(plan.mode == Mode::Move && i.unzip.is_empty() && same_volume(&i.files[0], &plan.dest))
+        })
         .map(|i| i.size)
         .sum();
     if let Some(free) = free_space(&plan.dest) {
@@ -1646,7 +1842,21 @@ pub fn execute_logged(
         }
         let t = targets(&plan.dest, it);
         if let Some(r) = rec.as_mut() {
-            if let Err(e) = r.begin(&it.name, &begin_pairs(&it.files, &t)) {
+            let began = if it.unzip.is_empty() {
+                r.begin(&it.name, &begin_pairs(&it.files, &t))
+            } else {
+                // Unzipped files: what each must be, so a cut-off import can
+                // remove exactly those (they weren't there before).
+                let (pairs, checks): (Vec<_>, Vec<_>) = it
+                    .unzip
+                    .iter()
+                    .zip(&t)
+                    .filter(|(_, to)| !to.exists())
+                    .map(|(e, to)| ((it.files[0].clone(), to.clone()), (e.size, e.crc)))
+                    .unzip();
+                r.begin_unzip(&it.name, &pairs, &checks)
+            };
+            if let Err(e) = began {
                 sum.errors.push(format!(
                     "Stopped: couldn't write the import record ({e}). Nothing more was changed."
                 ));
@@ -1682,7 +1892,9 @@ pub fn execute_logged(
                     ok: true,
                     message: format!(
                         "{} → {}/{}",
-                        if plan.mode == Mode::Move {
+                        if !it.unzip.is_empty() {
+                            "Unzipped (the zip is kept)"
+                        } else if plan.mode == Mode::Move {
                             "Moved"
                         } else {
                             "Copied"
@@ -1736,6 +1948,22 @@ fn transfer_item(
     cancel: &AtomicBool,
     on_bytes: &mut dyn FnMut(u64),
 ) -> anyhow::Result<Vec<crate::importlog::FileOp>> {
+    if !it.unzip.is_empty() {
+        // A zipped disc game: unpacked, never moved — the zip stays as it is.
+        let zip = &it.files[0];
+        let written = crate::archive::unpack_entries(zip, &it.unzip, targets, cancel, on_bytes)?;
+        return Ok(written
+            .into_iter()
+            .map(|to| crate::importlog::FileOp {
+                from: zip.clone(),
+                size: fs::metadata(&to).map(|m| m.len()).unwrap_or(0),
+                mtime: crate::importlog::mtime(&to),
+                to,
+                moved: false,
+                unzipped: true,
+            })
+            .collect());
+    }
     let mut written: Vec<PathBuf> = Vec::new();
     let mut renamed: Vec<(PathBuf, PathBuf)> = Vec::new();
     let result = (|| -> anyhow::Result<()> {
@@ -1789,6 +2017,7 @@ fn transfer_item(
                     moved,
                     size: fs::metadata(dst).map(|m| m.len()).unwrap_or(0),
                     mtime: crate::importlog::mtime(dst),
+                    unzipped: false,
                 });
             }
             Ok(ops)
@@ -2420,6 +2649,7 @@ mod tests {
                 moved: true,
                 size: fs::metadata(&a_to).unwrap().len(),
                 mtime: crate::importlog::mtime(&a_to),
+                unzipped: false,
             }],
         )
         .unwrap();
@@ -2723,5 +2953,260 @@ mod tests {
             }
         }
         v
+    }
+    /// A made-up PS2 disc image (no real game): PVD, root folder, SYSTEM.CNF,
+    /// then `pad` bytes of filler so it is bigger than the part we peek at.
+    fn fake_ps2_iso(pad: usize) -> Vec<u8> {
+        let mut iso = vec![0u8; 2048 * 20];
+        let pvd = 16 * 2048;
+        iso[pvd] = 1;
+        iso[pvd + 1..pvd + 6].copy_from_slice(b"CD001");
+        let root = pvd + 156;
+        iso[root] = 34;
+        iso[root + 2..root + 6].copy_from_slice(&18u32.to_le_bytes());
+        iso[root + 10..root + 14].copy_from_slice(&2048u32.to_le_bytes());
+        let d = 18 * 2048;
+        let name = b"SYSTEM.CNF;1";
+        iso[d] = (33 + name.len()) as u8;
+        iso[d + 2..d + 6].copy_from_slice(&19u32.to_le_bytes());
+        let content = b"BOOT2 = cdrom0:\\SLUS_999.99;1\nVER = 1.00\n";
+        iso[d + 10..d + 14].copy_from_slice(&(content.len() as u32).to_le_bytes());
+        iso[d + 32] = name.len() as u8;
+        iso[d + 33..d + 33 + name.len()].copy_from_slice(name);
+        iso[19 * 2048..19 * 2048 + content.len()].copy_from_slice(content);
+        iso.extend((0..pad).map(|i| (i * 7 % 251) as u8));
+        iso
+    }
+
+    fn make_zip(p: &Path, files: &[(&str, &[u8])]) {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        let mut w = zip::ZipWriter::new(File::create(p).unwrap());
+        for (name, data) in files {
+            w.start_file(
+                *name,
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated),
+            )
+            .unwrap();
+            w.write_all(data).unwrap();
+        }
+        w.finish().unwrap();
+    }
+
+    #[test]
+    fn a_zipped_ps2_game_is_unzipped_into_the_library_and_the_zip_is_kept() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest, log) = (
+            t.path().join("in"),
+            t.path().join("ROMs"),
+            t.path().join("log"),
+        );
+        // Bigger than the 16 MB we peek at, so the check really only sees the start.
+        let iso = fake_ps2_iso(20 << 20);
+        make_zip(
+            &src.join("downloads/some-game-slus-99999.zip"),
+            &[("Some Game (USA).iso", &iso), ("readme.txt", b"hi")],
+        );
+        let before = snapshot(&src);
+        // Even in Move mode the zip is left where it is.
+        let p = plan_of(&src, &dest, Mode::Move);
+        let it = &p.items[0];
+        assert_eq!(it.system.as_deref(), Some("ps2"), "{it:?}");
+        assert_eq!(it.dest_name, "Some Game (USA).iso");
+        assert_eq!(it.size, iso.len() as u64, "sizes count what comes out");
+        assert_eq!(it.unzip.len(), 1, "the readme stays in the zip");
+        assert!(it.reason.contains("unzipped"), "{}", it.reason);
+        assert_eq!(p.needed_bytes, iso.len() as u64);
+        let s = execute_logged(
+            &p,
+            &HashMap::new(),
+            &HashSet::new(),
+            &AtomicBool::new(false),
+            &|_| {},
+            Some(&log),
+        );
+        assert_eq!((s.imported, s.failed), (1, 0), "{s:?}");
+        let out = dest.join("ps2/Some Game (USA).iso");
+        assert_eq!(fs::read(&out).unwrap(), iso, "unzipped byte for byte");
+        assert_eq!(snapshot(&src), before, "the zip is untouched");
+        assert!(!dest.join("ps2/readme.txt").exists());
+
+        // Importing again: it's already there, nothing is written.
+        let again = plan_of(&src, &dest, Mode::Copy);
+        assert_eq!(again.items[0].state, ItemState::AlreadyThere);
+
+        // Undo removes the unzipped file and leaves the zip.
+        let r = crate::importlog::undo(&log, &s.undo_id.unwrap()).unwrap();
+        assert_eq!((r.copies_removed, r.kept.len()), (1, 0), "{r:?}");
+        assert!(snapshot(&dest).is_empty());
+        assert_eq!(snapshot(&src), before);
+    }
+
+    #[test]
+    fn a_zipped_cue_and_bin_game_keeps_its_file_names() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest) = (t.path().join("in"), t.path().join("ROMs"));
+        let cue = b"FILE \"Game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"Game (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n";
+        make_zip(
+            &src.join("PS1/Game.zip"),
+            &[
+                ("Game (Track 1).bin", &vec![1u8; 70_000]),
+                ("Game.cue", cue),
+                ("Game (Track 2).bin", &vec![2u8; 50_000]),
+            ],
+        );
+        let p = plan_of(&src, &dest, Mode::Copy);
+        let it = &p.items[0];
+        assert_eq!(it.system.as_deref(), Some("psx"), "from the folder: {it:?}");
+        assert_eq!(it.unzip[0].name, "Game.cue", "the sheet comes first");
+        assert_eq!(it.unzip.len(), 3);
+        let s = execute(
+            &p,
+            &HashMap::new(),
+            &HashSet::new(),
+            &AtomicBool::new(false),
+            &|_| {},
+        );
+        assert_eq!(s.imported, 1, "{s:?}");
+        let dir = dest.join(it.dest_folder.as_deref().unwrap());
+        assert_eq!(fs::read(dir.join("Game.cue")).unwrap(), cue);
+        assert_eq!(
+            fs::read(dir.join("Game (Track 2).bin")).unwrap(),
+            vec![2u8; 50_000]
+        );
+        assert!(src.join("PS1/Game.zip").exists());
+    }
+
+    #[test]
+    fn cartridge_and_arcade_zips_stay_zipped() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest) = (t.path().join("in"), t.path().join("ROMs"));
+        // A Mega Drive dump is a .bin too.
+        let mut md = vec![0u8; 0x400];
+        md[0x100..0x10F].copy_from_slice(b"SEGA MEGA DRIVE");
+        make_zip(&src.join("Sonic.zip"), &[("Sonic.bin", &md)]);
+        make_zip(&src.join("Mario.zip"), &[("Mario.sfc", &snes_rom(false))]);
+        // An arcade set: lots of chip dumps, some called .bin.
+        make_zip(
+            &src.join("arcade/pacman.zip"),
+            &[
+                ("pacman.6e", b"x"),
+                ("82s123.7f", b"y"),
+                ("sound.bin", b"z"),
+            ],
+        );
+        let p = plan_of(&src, &dest, Mode::Copy);
+        assert_eq!(p.items.len(), 3);
+        for it in &p.items {
+            assert!(it.unzip.is_empty(), "{it:?}");
+            assert!(it.dest_name.ends_with(".zip"), "{it:?}");
+        }
+    }
+
+    #[test]
+    fn a_damaged_or_changed_zip_writes_nothing() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest) = (t.path().join("in"), t.path().join("ROMs"));
+        let zip = src.join("ps2/Game.zip");
+        make_zip(&zip, &[("Game.iso", &fake_ps2_iso(100_000))]);
+        let p = plan_of(&src, &dest, Mode::Copy);
+        assert_eq!(p.items[0].unzip.len(), 1);
+        // The zip is swapped for another one after the preview.
+        make_zip(&zip, &[("Game.iso", &fake_ps2_iso(100_001))]);
+        let s = execute(
+            &p,
+            &HashMap::new(),
+            &HashSet::new(),
+            &AtomicBool::new(false),
+            &|_| {},
+        );
+        assert_eq!((s.imported, s.failed), (0, 1), "{s:?}");
+        assert!(s.errors[0].contains("changed since the preview"), "{s:?}");
+        assert!(
+            snapshot(&dest).is_empty(),
+            "no half files: {:?}",
+            snapshot(&dest)
+        );
+
+        // A zip whose data is damaged (checksum doesn't match).
+        make_zip(&zip, &[("Game.iso", &fake_ps2_iso(100_000))]);
+        let p = plan_of(&src, &dest, Mode::Copy);
+        let mut bytes = fs::read(&zip).unwrap();
+        let mid = bytes.len() / 2;
+        bytes[mid] ^= 0xFF;
+        fs::write(&zip, &bytes).unwrap();
+        let s = execute(
+            &p,
+            &HashMap::new(),
+            &HashSet::new(),
+            &AtomicBool::new(false),
+            &|_| {},
+        );
+        assert_eq!(s.imported, 0, "{s:?}");
+        assert!(
+            snapshot(&dest).is_empty(),
+            "nothing left behind: {:?}",
+            snapshot(&dest)
+        );
+    }
+
+    #[test]
+    fn an_unzip_cut_off_by_a_crash_is_removed_next_time_but_nothing_else() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest, log) = (
+            t.path().join("in"),
+            t.path().join("ROMs"),
+            t.path().join("log"),
+        );
+        let zip = src.join("Game.zip");
+        let (a, b) = (vec![3u8; 9000], vec![4u8; 8000]);
+        make_zip(
+            &zip,
+            &[
+                ("Game.cue", b"FILE \"Game.bin\" BINARY\n"),
+                ("Game.bin", &a),
+            ],
+        );
+        let (cue_to, bin_to, other) = (
+            dest.join("psx/Game.cue"),
+            dest.join("psx/Game.bin"),
+            dest.join("psx/Other.bin"),
+        );
+        let mut rec = crate::importlog::Recorder::start(&log, false, &dest).unwrap();
+        rec.begin_unzip(
+            "Game.zip",
+            &[
+                (zip.clone(), cue_to.clone()),
+                (zip.clone(), bin_to.clone()),
+                (zip.clone(), other.clone()),
+            ],
+            &[
+                (23, crc32fast::hash(b"FILE \"Game.bin\" BINARY\n")),
+                (a.len() as u64, crc32fast::hash(&a)),
+                (b.len() as u64, crc32fast::hash(&b)),
+            ],
+        )
+        .unwrap();
+        write(&cue_to, b"FILE \"Game.bin\" BINARY\n"); // finished
+        write(&dest.join("psx/Game.bin.part"), &a[..100]); // half-written
+        write(&other, b"someone else's file"); // not what the zip holds
+        drop(rec);
+        let fixed = crate::importlog::recover(&log);
+        assert_eq!(fixed.len(), 1);
+        assert!(!cue_to.exists() && !dest.join("psx/Game.bin.part").exists());
+        assert_eq!(fs::read(&other).unwrap(), b"someone else's file");
+        assert!(zip.exists());
+    }
+
+    #[test]
+    fn seven_zip_disc_games_get_a_clear_message() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest) = (t.path().join("in"), t.path().join("ROMs"));
+        write(&src.join("PS2/Game.7z"), b"7z\xbc\xaf\x27\x1c not really");
+        let p = plan_of(&src, &dest, Mode::Copy);
+        match &p.items[0].state {
+            ItemState::Skipped(why) => assert!(why.contains("7-Zip"), "{why}"),
+            s => panic!("{s:?}"),
+        }
     }
 }

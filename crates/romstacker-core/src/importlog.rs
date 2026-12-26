@@ -26,6 +26,9 @@ pub struct FileOp {
     pub size: u64,
     /// Modified time of `to` right after the import (seconds), to spot later changes.
     pub mtime: u64,
+    /// Unzipped from the zip `from` (which was kept). Older records: false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unzipped: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,6 +49,10 @@ enum Line {
         /// these, and only when empty). Older records: none.
         #[serde(default)]
         made: Vec<PathBuf>,
+        /// For a zipped game: the size and checksum each unzipped file
+        /// (`pairs[i].1`) must have. Older records and other games: none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unzipped: Vec<(u64, u32)>,
     },
     #[serde(rename_all = "camelCase")]
     Done {
@@ -113,6 +120,20 @@ impl Recorder {
         Ok(())
     }
     pub fn begin(&mut self, game: &str, pairs: &[(PathBuf, PathBuf)]) -> anyhow::Result<()> {
+        self.begin_unzip(game, pairs, &[])
+    }
+    /// Like `begin`, for files unzipped from a zip: `checks` holds the size and
+    /// checksum each one must have.
+    pub fn begin_unzip(
+        &mut self,
+        game: &str,
+        pairs: &[(PathBuf, PathBuf)],
+        checks: &[(u64, u32)],
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            checks.is_empty() || checks.len() == pairs.len(),
+            "internal: checks don't match"
+        );
         let mut made: Vec<PathBuf> = Vec::new();
         for (_, to) in pairs {
             let mut d = to.parent();
@@ -128,6 +149,7 @@ impl Recorder {
             game: game.into(),
             pairs: pairs.to_vec(),
             made,
+            unzipped: checks.to_vec(),
         })
     }
     pub fn done(&mut self, game: &str, files: Vec<FileOp>) -> anyhow::Result<()> {
@@ -159,10 +181,14 @@ pub struct Run {
     pub interrupted: Option<String>,
 }
 
+/// The game a run was busy with: its name, (from, to) pairs and, for a
+/// zipped game, what each unzipped file must be.
+type OpenGame = (String, Vec<(PathBuf, PathBuf)>, Vec<(u64, u32)>);
+
 struct Parsed {
     run: Run,
     done: Vec<FileOp>,
-    open: Option<(String, Vec<(PathBuf, PathBuf)>)>,
+    open: Option<OpenGame>,
     /// Folders the import created.
     made: Vec<PathBuf>,
 }
@@ -209,9 +235,10 @@ fn parse_text(text: &str) -> Option<Parsed> {
                 game,
                 pairs,
                 made: m,
+                unzipped,
             } => {
                 made.extend(m);
-                open = Some((game, pairs));
+                open = Some((game, pairs, unzipped));
             }
             Line::Done { files, .. } => {
                 open = None;
@@ -227,7 +254,7 @@ fn parse_text(text: &str) -> Option<Parsed> {
     if run.id.is_empty() {
         return None;
     }
-    run.interrupted = open.as_ref().map(|(g, _)| g.clone());
+    run.interrupted = open.as_ref().map(|(g, _, _)| g.clone());
     Some(Parsed {
         run,
         done,
@@ -335,6 +362,23 @@ fn put_back(op: &FileOp, r: &mut UndoResult) {
             Err(e) => r
                 .kept
                 .push(format!("{}: couldn't move it back ({e})", op.to.display())),
+        }
+    } else if op.unzipped {
+        // Unzipped from a zip that was kept: removed only while the zip is
+        // still there (otherwise this would be the only copy).
+        if !op.from.exists() {
+            r.kept.push(format!(
+                "{}: the zip it was unzipped from ({}) is gone, so this is kept",
+                op.to.display(),
+                op.from.display()
+            ));
+            return;
+        }
+        match fs::remove_file(&op.to) {
+            Ok(()) => r.copies_removed += 1,
+            Err(e) => r
+                .kept
+                .push(format!("{}: couldn't remove it ({e})", op.to.display())),
         }
     } else {
         // A copy: removed only while the original is still there, the same.
@@ -446,10 +490,10 @@ fn recover_one(f: &mut fs::File, r: &mut UndoResult) -> anyhow::Result<Option<St
     let Some(p) = parse_file(f) else {
         return Ok(None);
     };
-    let Some((game, pairs)) = p.open else {
+    let Some((game, pairs, unzipped)) = p.open else {
         return Ok(None);
     };
-    for (from, to) in &pairs {
+    for (n, (from, to)) in pairs.iter().enumerate() {
         let mut part = to.as_os_str().to_owned();
         part.push(".part");
         let part = PathBuf::from(part);
@@ -460,6 +504,26 @@ fn recover_one(f: &mut fs::File, r: &mut UndoResult) -> anyhow::Result<Option<St
             continue;
         }
         let size = fs::metadata(to).map(|m| m.len()).unwrap_or(0);
+        if let Some(&(want_size, want_crc)) = unzipped.get(n) {
+            // Unzipped before the cut-off (it wasn't there before): remove it
+            // if it's exactly what the zip holds.
+            let ours =
+                size == want_size && crate::import::file_crc(to).is_ok_and(|c| c == want_crc);
+            if ours {
+                put_back(
+                    &FileOp {
+                        from: from.clone(),
+                        to: to.clone(),
+                        moved: false,
+                        size,
+                        mtime: mtime(to),
+                        unzipped: true,
+                    },
+                    r,
+                );
+            }
+            continue;
+        }
         if p.run.moving && !from.exists() {
             // Moved before the cut-off: put it back.
             let op = FileOp {
@@ -468,6 +532,7 @@ fn recover_one(f: &mut fs::File, r: &mut UndoResult) -> anyhow::Result<Option<St
                 moved: true,
                 size,
                 mtime: mtime(to),
+                unzipped: false,
             };
             put_back(&op, r);
         } else if from.exists()
@@ -481,6 +546,7 @@ fn recover_one(f: &mut fs::File, r: &mut UndoResult) -> anyhow::Result<Option<St
                 moved: false,
                 size,
                 mtime: mtime(to),
+                unzipped: false,
             };
             put_back(&op, r);
         }

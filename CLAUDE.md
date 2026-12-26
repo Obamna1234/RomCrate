@@ -26,9 +26,9 @@ These apply to every Claude session that works in this repository.
 ## RomStacker specifics
 - `SS_DEVID` / `SS_DEVPASSWORD` (RomStacker's ScreenScraper developer registration) are only used by the release workflow.
   As of 25 Dec 2026 they are not set at all (ScreenScraper is off in builds). If they are ever added, add them as
-  `release` environment secrets, not repository secrets.
+  `release` environment secrets, not repository secrets. Never print them, bake them into a file that is uploaded
+  as-is, or give them to CI/branch/PR builds.
 - RomStacker was called RomCrate until Dec 2026. The app identifier stays `io.github.obamna1234.romcrate` (it's where
   saved choices live) and RomCrate's markers, backups (`.romcrate-backup`) and handheld lists stay recognised. Keep it so.
-  Never print them, bake them into a file that is uploaded as-is, or give them to CI/branch/PR builds.
 - Releases are made by Actions → Release → Run workflow (or a `v*` tag), only after CI is green and the owner says
   "release it".

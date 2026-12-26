@@ -277,6 +277,16 @@ fn check_zip(path: &Path) -> Vec<Finding> {
             .enclosed_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| format!("entry {i}"));
+        let lower = inner.to_lowercase();
+        if lower.ends_with(".bin.enc") || lower.ends_with(".pkg") {
+            return vec![f(
+                Severity::Error,
+                path,
+                "store-package",
+                "PlayStation 3 \"PS2 Classics\" files, not a disc image",
+                format!("Inside this zip is \"{inner}\", the encrypted PS3 version of the game. PS2 emulators can't use it — you need a PS2 disc image (.iso or .chd) of the game."),
+            )];
+        }
         let size = e.size();
         let packed = e.compressed_size().max(1);
         total = total.saturating_add(size);

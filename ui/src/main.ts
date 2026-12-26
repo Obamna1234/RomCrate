@@ -1198,6 +1198,8 @@ interface ImportItem {
   confidence: Confidence; reason: string; destName: string; destFolder?: string;
   state: { kind: "ready" | "already-there" | "conflict" | "needs-system" | "skipped"; detail?: string };
   warnings: string[];
+  /** A zipped disc game: these files are unzipped into the library; the zip is kept. */
+  unzip?: { index: number; name: string; size: number; crc: number }[];
 }
 interface ImportPlan {
   dest: string; mode: "copy" | "move"; items: ImportItem[];
@@ -1503,7 +1505,10 @@ function viewImport(): Node[] {
         onclick: () => { if (!canTick || imp.running) return; if (imp.exclude.has(it.id)) imp.exclude.delete(it.id); else imp.exclude.add(it.id); render(); },
       }),
       h("div", {},
-        h("div", { class: "n" }, it.name, it.files.length > 1 ? h("span", { style: "color:var(--faint);font-weight:400" }, `  + ${it.files.length - 1} file${it.files.length > 2 ? "s" : ""}`) : null),
+        h("div", { class: "n" }, it.name,
+          it.unzip?.length
+            ? h("span", { style: "color:var(--faint);font-weight:400" }, `  unzips to ${it.unzip.length} file${it.unzip.length > 1 ? "s" : ""}`)
+            : it.files.length > 1 ? h("span", { style: "color:var(--faint);font-weight:400" }, `  + ${it.files.length - 1} file${it.files.length > 2 ? "s" : ""}`) : null),
         h("div", { class: "why" }, `${it.systemName ? it.systemName + " — " : ""}${it.reason} · ${bytes(it.size)}`),
         target ? h("div", { class: "to" }, target) : null,
         it.state.detail ? h("div", { class: "warnline" }, it.state.detail) : null,
