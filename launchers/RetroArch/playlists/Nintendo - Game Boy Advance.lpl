@@ -1,0 +1,35 @@
+{
+  "default_core_name": "",
+  "default_core_path": "",
+  "items": [
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Game Boy Advance.lpl",
+      "label": "Mario & Luigi - Superstar Saga (USA)",
+      "path": "\\\\?\\D:\\a\\_temp\\sim\\Odin's Portal 2 Emulator ROMs (copy) – test\\gba\\Mario & Luigi - Superstar Saga (USA).gba"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Game Boy Advance.lpl",
+      "label": "Metroid Fusion (USA)",
+      "path": "\\\\?\\D:\\a\\_temp\\sim\\Odin's Portal 2 Emulator ROMs (copy) – test\\gba\\Metroid Fusion (USA).gba"
+    },
+    {
+      "core_name": "DETECT",
+      "core_path": "DETECT",
+      "crc32": "DETECT",
+      "db_name": "Nintendo - Game Boy Advance.lpl",
+      "label": "Pokémon - Emerald Version (USA, Europe)",
+      "path": "\\\\?\\D:\\a\\_temp\\sim\\Odin's Portal 2 Emulator ROMs (copy) – test\\gba\\Pokémon - Emerald Version (USA, Europe).gba"
+    }
+  ],
+  "label_display_mode": 0,
+  "left_thumbnail_mode": 0,
+  "right_thumbnail_mode": 0,
+  "sort_mode": 0,
+  "version": "1.5"
+}

@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Mario &amp; Luigi - Superstar Saga (USA).gba</path>
+		<name>Mario &amp; Luigi: Superstar Saga</name>
+		<desc>Mario &amp; Luigi: Superstar Saga is a role-playing adventure in the tradition of Super Mario RPG and Paper Mario. Cackletta has stolen Princess Peach&apos;s voice and replaced it with explosive speech, sending Mario and Luigi, initially helped by Bowser, to the neighboring Beanbean Kingdom.
+
+One player controls both brothers as they explore towns and hazardous areas, talk to characters and solve puzzles. Each brother has his own actions, and learned combination moves such as the High Jump and Spin Jump let them reach new places together. Their complementary abilities become central to navigating the kingdom.
+
+Battles use menu commands, but well-timed button presses strengthen attacks and let the brothers evade or counter incoming blows. Jump and hammer attacks are joined by coordinated Bros. Attacks, while experience, equipment and items support their progress. Timing and coordination therefore matter alongside the usual RPG choices.
+
+The cartridge also includes the separate Mario Bros. game. Through a Game Link Cable, up to four players can cooperate to clear enemies in Classic or compete in Battle, with compatible Super Mario Advance games able to join. This linked multiplayer is separate from the single-player RPG adventure.</desc>
+		<releasedate>20031117T000000</releasedate>
+		<developer>AlphaDream</developer>
+		<publisher>Nintendo</publisher>
+		<genre>Action, Platform, Role-Playing</genre>
+		<players>4</players>
+		<rating>0.88</rating>
+		<image>./images/Mario &amp; Luigi - Superstar Saga (USA)-snap.png</image>
+		<thumbnail>./images/Mario &amp; Luigi - Superstar Saga (USA)-thumb.png</thumbnail>
+		<marquee>./images/Mario &amp; Luigi - Superstar Saga (USA)-marquee.png</marquee>
+		<boxart>./images/Mario &amp; Luigi - Superstar Saga (USA)-thumb.png</boxart>
+		<wheel>./images/Mario &amp; Luigi - Superstar Saga (USA)-marquee.png</wheel>
+	</game>
+	<game>
+		<path>./Pokémon - Emerald Version (USA, Europe).gba</path>
+		<name>Pokémon Emerald Version</name>
+		<desc>Pokémon Emerald Version takes Trainers back to the land of Hoenn for an expanded adventure, this time against both Team Magma and Team Aqua! Pokémon Emerald also features an even more exciting storyline featuring the Legendary Rayquaza, and the chance to catch more Legendary Pokémon such as both Latios and Latias!
+Around the region you&apos;ll notice exciting locales, especially the Battle Frontier. The Battle Frontier is basically an amusement park for Trainers, with a variety of challenges in a number of arenas headed by the always-intimidating Frontier Brains, some of the most formidable Trainers you&apos;ve ever faced.</desc>
+		<releasedate>20040916T000000</releasedate>
+		<developer>Game Freak</developer>
+		<publisher>Nintendo</publisher>
+		<genre>Adventure, Role-Playing</genre>
+		<players>4</players>
+		<rating>0.91</rating>
+		<image>./images/Pokémon - Emerald Version (USA, Europe)-snap.png</image>
+		<thumbnail>./images/Pokémon - Emerald Version (USA, Europe)-thumb.png</thumbnail>
+		<marquee>./images/Pokémon - Emerald Version (USA, Europe)-marquee.png</marquee>
+		<boxart>./images/Pokémon - Emerald Version (USA, Europe)-thumb.png</boxart>
+		<wheel>./images/Pokémon - Emerald Version (USA, Europe)-marquee.png</wheel>
+	</game>
+	<game>
+		<path>./Metroid Fusion (USA).gba</path>
+		<name>Metroid Fusion</name>
+		<desc>Metroid Fusion is a single-player action adventure that sends bounty hunter Samus Aran to a research station orbiting SR388. During an earlier mission on the planet, she was nearly killed by an X parasite, a creature capable of copying its hosts. A vaccine made from the DNA of the last Metroid, the X parasites&apos; natural predator, saves her life but leaves her suit and abilities radically changed. Now the station is overrun by the X, and a weakened Samus must investigate and stop their spread.
+
+Players run, jump, climb and shoot through the station&apos;s connected rooms and six research sectors. A computer nicknamed Adam issues objectives through Navigation Rooms, giving the adventure a directed sequence of missions. Exploration still reveals hidden passages and upgrades, and new weapons and movement abilities open routes that were previously inaccessible. Samus recovers abilities by downloading data or absorbing powerful Core-X parasites after battles.
+
+Defeated enemies release X parasites that Samus can absorb to replenish her resources before they regenerate or find another host. Alongside platforming challenges and boss fights, she must survive encounters with the SA-X, a dangerous imitation of her former, fully equipped self.</desc>
+		<releasedate>20021101T000000</releasedate>
+		<developer>Nintendo R&amp;D1</developer>
+		<publisher>Nintendo</publisher>
+		<genre>Action, Adventure, Platform</genre>
+		<players>1</players>
+		<rating>0.89</rating>
+		<image>./images/Metroid Fusion (USA)-snap.png</image>
+		<thumbnail>./images/Metroid Fusion (USA)-thumb.png</thumbnail>
+		<marquee>./images/Metroid Fusion (USA)-marquee.png</marquee>
+		<boxart>./images/Metroid Fusion (USA)-thumb.png</boxart>
+		<wheel>./images/Metroid Fusion (USA)-marquee.png</wheel>
+	</game>
+</gameList>
