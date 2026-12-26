@@ -401,7 +401,9 @@ fn zipped_disc(zip: &Path) -> Option<ZippedDisc> {
         // Only .bin/.img: a cartridge dump (Mega Drive, 32X, Atari…) stays
         // zipped. Its header is in the first few KB, read in memory.
         let head = crate::archive::head_bytes(zip, &biggest, 0x10200)?;
-        if detect_cart(&head, biggest.size).is_some() {
+        let disc_mark = |m: &[u8]| head.windows(m.len()).any(|w| w == m);
+        let looks_like_disc = disc_mark(b"CD001") || disc_mark(b"SEGADISCSYSTEM");
+        if !looks_like_disc && detect_cart(&head, biggest.size).is_some() {
             return None;
         }
     }
@@ -451,23 +453,35 @@ fn zipped_disc(zip: &Path) -> Option<ZippedDisc> {
     })
 }
 
-/// The first file a .cue or .gdi names (`FILE "x.bin" BINARY`, or a .gdi track line).
+/// The first file a .cue or .gdi names (`FILE "x.bin" BINARY`, or a .gdi
+/// track line `1 0 4 2352 "Track 01.bin" 0`). Never panics on odd text.
 fn first_track_name(sheet: &str) -> Option<String> {
-    for line in sheet.lines() {
-        let l = line.trim();
-        if l.len() > 5 && l[..5].eq_ignore_ascii_case("FILE ") {
-            let rest = l[5..].trim();
-            let name = if let Some(r) = rest.strip_prefix('"') {
-                r.split('"').next()?
-            } else {
-                rest.split_whitespace().next()?
-            };
-            return Some(name.replace('\\', "/"));
+    // A quoted name, or else the first word.
+    let name_in = |rest: &str| -> Option<String> {
+        let rest = rest.trim();
+        let n = match rest.strip_prefix('"') {
+            Some(r) => r.split('"').next()?,
+            None => rest.split_whitespace().next()?,
+        };
+        (!n.is_empty()).then(|| n.replace('\\', "/"))
+    };
+    for line in sheet.trim_start_matches('\u{feff}').lines() {
+        let l = line.trim().trim_start_matches('\u{feff}');
+        if l.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("FILE ")) {
+            return name_in(&l[5..]);
         }
-        // .gdi: "1 0 4 2352 track01.bin 0"
-        let parts: Vec<&str> = l.split_whitespace().collect();
-        if parts.len() >= 6 && parts[0].parse::<u32>().is_ok() {
-            return Some(parts[4].trim_matches('"').to_string());
+        // .gdi: track number, start sector, type, sector size, then the name.
+        let mut words = l.split_whitespace();
+        let numbers = (0..4).all(|_| words.next().is_some_and(|w| w.parse::<u64>().is_ok()));
+        if numbers {
+            let mut rest = l;
+            for _ in 0..4 {
+                rest = rest.trim_start();
+                rest = &rest[rest.find(char::is_whitespace).unwrap_or(rest.len())..];
+            }
+            if let Some(n) = name_in(rest) {
+                return Some(n);
+            }
         }
     }
     None
@@ -1830,9 +1844,12 @@ pub fn execute_logged(
             if s == PC_ID || systems::by_id(s).is_some() {
                 it.system = Some(s.clone());
                 it.dest_folder = Some(folders.get(s).cloned().unwrap_or_else(|| s.clone()));
-                if it.state == ItemState::NeedsSystem {
+                let was_unknown = it.state == ItemState::NeedsSystem;
+                if was_unknown {
                     it.state = ItemState::Ready;
                     check_destination(&plan.dest, &mut it);
+                }
+                if was_unknown || !it.unzip.is_empty() {
                     // Checks the preview could only make once the console was known.
                     let main_ext = it
                         .unzip
@@ -1840,7 +1857,10 @@ pub fn execute_logged(
                         .map(|e| ext_of(Path::new(&e.name)))
                         .unwrap_or_default();
                     if let Some(sys) = systems::by_id(s) {
-                        if !main_ext.is_empty() && !sys.extensions.contains(&main_ext.as_str()) {
+                        if !main_ext.is_empty()
+                            && !sys.extensions.contains(&main_ext.as_str())
+                            && it.state == ItemState::Ready
+                        {
                             it.state = ItemState::Skipped(format!(
                                 "this zip holds a .{main_ext} disc image, which {} can't use",
                                 sys.name
@@ -3469,5 +3489,81 @@ mod tests {
         let r = crate::importlog::undo(&log, &s.undo_id.unwrap()).unwrap();
         assert_eq!((r.copies_removed, r.kept.len()), (0, 2), "{r:?}");
         assert!(a.exists() && b.exists());
+    }
+    #[test]
+    fn odd_sheets_never_break_the_preview() {
+        assert_eq!(
+            first_track_name("REM 日本語\nゲーム\nFILE \"ゲーム (Track 1).bin\" BINARY\n"),
+            Some("ゲーム (Track 1).bin".into())
+        );
+        assert_eq!(
+            first_track_name("\u{feff}FILE \"T1.bin\" BINARY\nFILE \"T2.bin\" BINARY\n"),
+            Some("T1.bin".into())
+        );
+        assert_eq!(
+            first_track_name("3\n1   0  4 2352 \"Track 01.bin\" 0\n"),
+            Some("Track 01.bin".into())
+        );
+        assert_eq!(first_track_name("\u{fffd}\u{fffd}\u{fffd}\nFI"), None);
+        assert_eq!(first_track_name("1 2 3 4"), None);
+        // A zip whose sheet starts with Japanese text and lives in a subfolder.
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest) = (t.path().join("in"), t.path().join("ROMs"));
+        let cue = "REM 日本語のタイトル\nFILE \"G (Track 1).iso\" BINARY\n  TRACK 01 MODE1/2048\n";
+        make_zip(
+            &src.join("misc/G.zip"),
+            &[
+                ("G/G.cue", cue.as_bytes()),
+                ("G/G (Track 1).iso", &fake_ps2_iso(0)),
+                ("G/G (Track 2).bin", &vec![9u8; 200_000]),
+            ],
+        );
+        let p = plan_of(&src, &dest, Mode::Copy);
+        assert_eq!(
+            p.items[0].system.as_deref(),
+            Some("ps2"),
+            "{:?}",
+            p.items[0]
+        );
+    }
+
+    #[test]
+    fn a_lone_sega_cd_image_is_not_taken_for_a_cartridge() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest) = (t.path().join("in"), t.path().join("ROMs"));
+        // A made-up 2048-byte-sector Sega CD image: "SEGADISCSYSTEM" at 0,
+        // and "SEGA" at 0x100 like a Mega Drive header.
+        let mut img = vec![0u8; 0x20000];
+        img[..14].copy_from_slice(b"SEGADISCSYSTEM");
+        img[0x100..0x10F].copy_from_slice(b"SEGA MEGA DRIVE");
+        make_zip(&src.join("segacd/Game.zip"), &[("Game.bin", &img)]);
+        let p = plan_of(&src, &dest, Mode::Copy);
+        // Recognised as Sega CD (before, its "SEGA" made it a Mega Drive
+        // cartridge). Sega CD emulators need a .cue next to a .bin, so a lone
+        // .bin isn't unzipped into a folder where it wouldn't start.
+        assert_eq!(
+            p.items[0].system.as_deref(),
+            Some("segacd"),
+            "{:?}",
+            p.items[0]
+        );
+    }
+
+    #[test]
+    fn switching_a_zipped_disc_to_a_console_that_cant_use_it_skips_it() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dest) = (t.path().join("in"), t.path().join("ROMs"));
+        make_zip(&src.join("ps2/G.zip"), &[("G.iso", &fake_ps2_iso(0))]);
+        let p = plan_of(&src, &dest, Mode::Copy);
+        assert_eq!(p.items[0].state, ItemState::Ready);
+        let s = execute(
+            &p,
+            &HashMap::from([(p.items[0].id, "n64".to_string())]),
+            &HashSet::new(),
+            &AtomicBool::new(false),
+            &|_| {},
+        );
+        assert_eq!((s.imported, s.skipped), (0, 1), "{s:?}");
+        assert!(snapshot(&dest).is_empty());
     }
 }
