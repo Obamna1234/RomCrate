@@ -401,8 +401,13 @@ fn zipped_disc(zip: &Path) -> Option<ZippedDisc> {
         // Only .bin/.img: a cartridge dump (Mega Drive, 32X, Atari…) stays
         // zipped. Its header is in the first few KB, read in memory.
         let head = crate::archive::head_bytes(zip, &biggest, 0x10200)?;
-        let disc_mark = |m: &[u8]| head.windows(m.len()).any(|w| w == m);
-        let looks_like_disc = disc_mark(b"CD001") || disc_mark(b"SEGADISCSYSTEM");
+        // Disc markers only where a disc has them (cooked or raw sectors).
+        let at = |off: usize, m: &[u8]| head.get(off..off + m.len()) == Some(m);
+        let looks_like_disc = at(0, b"SEGADISCSYSTEM")
+            || at(0x10, b"SEGADISCSYSTEM")
+            || at(0x8001, b"CD001")
+            || at(0x9311, b"CD001")
+            || at(0x9319, b"CD001");
         if !looks_like_disc && detect_cart(&head, biggest.size).is_some() {
             return None;
         }
@@ -494,6 +499,10 @@ fn attach_unzip(it: &mut ImportItem, z: ZippedDisc) {
     let main_ext = ext_of(Path::new(&main.name));
     if let Some(sys) = it.system.as_deref().and_then(systems::by_id) {
         if !sys.extensions.contains(&main_ext.as_str()) {
+            it.warnings.push(format!(
+                "This zip holds a .{main_ext} disc image on its own, which {} emulators can't start (they need the .cue that goes with it). Get the complete game (.cue + .bin, or .chd).",
+                sys.name
+            ));
             return;
         }
     }
@@ -3544,6 +3553,12 @@ mod tests {
         assert_eq!(
             p.items[0].system.as_deref(),
             Some("segacd"),
+            "{:?}",
+            p.items[0]
+        );
+        assert!(p.items[0].unzip.is_empty());
+        assert!(
+            p.items[0].warnings.iter().any(|w| w.contains(".cue")),
             "{:?}",
             p.items[0]
         );
