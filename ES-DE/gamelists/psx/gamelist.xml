@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Metal Gear Solid (USA) (Disc 1).cue</path>
+		<name>Metal Gear Solid</name>
+		<desc>Metal Gear Solid is a stealth action adventure following Solid Snake, a retired operative sent alone into the nuclear weapons disposal facility on Alaska&apos;s Shadow Moses Island. The renegade FOXHOUND unit has seized the base and threatens a nuclear strike. Snake must rescue the DARPA chief and the president of ArmsTech, determine the terrorists&apos; launch capability and stop them.
+
+Players explore a three-dimensional base mainly from an overhead perspective, observing patrols and avoiding guards and surveillance cameras. Snake can flatten himself against walls, crawl through ducts, hide in cardboard boxes and use sounds to distract enemies. The radar normally shows nearby threats and their fields of vision. Being discovered triggers an alert and reinforcements; breaking contact and remaining hidden allows the search to subside. Higher difficulty settings can remove the radar.
+
+Weapons, ammunition, key cards and specialized equipment open routes and provide ways through hazards, puzzles and boss encounters. Armed and unarmed combat is available, but direct fights against groups can quickly become dangerous. In-engine cinematics and voiced Codec conversations develop the story, while radio contacts supply tactical advice. Calling Mei Ling saves progress at the nearest continue point.
+
+The original game also includes VR training exercises. One puzzle refers to a Codec screenshot on the back of the game&apos;s case: Meryl&apos;s frequency is 140.15.</desc>
+		<releasedate>19980903T000000</releasedate>
+		<developer>Konami Computer Entertainment Japan</developer>
+		<publisher>Konami</publisher>
+		<genre>Shooter, Stealth</genre>
+		<players>1</players>
+		<rating>0.94</rating>
+	</game>
+	<game>
+		<path>./Final Fantasy VII (USA).m3u</path>
+		<name>Final Fantasy VII</name>
+		<desc>Mako—the discovery of this natural resource drawn directly from the planet’s life force marked the dawn of a new era, and now the energy sustains the lives of people across the world. However, the Shinra Company has monopolized Mako production, and in doing so established a powerful hegemony--its influence reaching the far corners of the globe.
+
+Cloud, a former member of Shinra&apos;s military organization, SOLDIER, joins the anti-Shinra resistance group AVALANCHE, despite caring little for their motives. During one of the group’s attempts to stop the company, they learn of the return of Sephiroth, Cloud’s nemesis, and that with his reemergence, the planet is in greater danger than anyone had expected. With the fate of the world riding on their success, Cloud and his allies set out to quell this deadly threat.
+
+Experience the game that popularized the JRPG in the West and propelled Final Fantasy to become the quintessential RPG franchise across the globe and in the video game history.</desc>
+		<releasedate>19970131T000000</releasedate>
+		<developer>Square</developer>
+		<publisher>Sony Computer Entertainment Europe</publisher>
+		<genre>Role-Playing</genre>
+		<players>1</players>
+		<rating>0.92</rating>
+	</game>
+	<game>
+		<path>./Tony Hawk&apos;s Pro Skater 2 (USA).chd</path>
+		<name>Tony Hawk&apos;s Pro Skater 2</name>
+		<desc>Tony Hawk&apos;s Pro Skater 2 features the series&apos; trademark open-ended gameplay, in which the player (playing as a professional skateboarder) completes a number of tasks which result in cash rewards. With money gained, the player can then purchase skill improvements and better skateboards. THPS2 was also the first game in the series to introduce the manual, a skateboarding trick where the performer balances on two wheels. This enables players to string together trick combos. The game also introduced the Noseslide, Tailslide, Bluntslide, Nosebluntside, Feeble, and Overcrook grinds. It was also the first of the Pro Skater games to feature Create-a-Skater and Park Editor features, now staples in the series.</desc>
+		<releasedate>20000902T000000</releasedate>
+		<developer>Neversoft Entertainment</developer>
+		<publisher>Activision</publisher>
+		<genre>Sports</genre>
+		<players>2</players>
+		<rating>0.90</rating>
+	</game>
+	<game>
+		<path>./Crash Bandicoot (USA).chd</path>
+		<name>Crash Bandicoot</name>
+		<desc>Crash Bandicoot is a platform game in which an escaped experiment sets out to rescue his girlfriend Tawna and stop Doctor Neo Cortex from turning the islands&apos; animals into an army. The adventure spans thirty-two levels, moving between jungle paths, ancient ruins, hazardous machinery and Cortex&apos;s stronghold.
+
+Most stages follow Crash from behind as he runs into the screen, but others use a side view or send him fleeing toward the camera from a rolling boulder. Crash jumps over gaps, bounces on enemies and spins to knock opponents away. Boar-riding stages replace his usual movement with a fast obstacle course.
+
+Crates are both obstacles and rewards. Breaking them reveals Wumpa Fruit, extra lives, protective Aku Aku masks and bonus tokens; collecting one hundred fruit earns a life, while three masks grant temporary protection from minor hazards. TNT crates demand a different approach, and checkpoint crates establish a restart position within the current stage. Three matching character tokens lead to a bonus round, where falling does not cost a life.
+
+Gems reward completing a level without losing a life and breaking every crate, encouraging careful exploration and return visits. Colored gems and keys open previously inaccessible routes and secret areas. Progress can be recorded by memory card or password at designated opportunities, including Tawna&apos;s bonus rounds and the award of gems or keys; checkpoints alone do not save a completed adventure.</desc>
+		<releasedate>19960831T000000</releasedate>
+		<developer>Naughty Dog</developer>
+		<publisher>Sony Computer Entertainment</publisher>
+		<genre>Action, Platform</genre>
+		<players>1</players>
+		<rating>0.85</rating>
+	</game>
+	<game>
+		<path>./Spyro the Dragon (USA).chd</path>
+		<name>Spyro the Dragon</name>
+		<desc>He&apos;s cute. He&apos;s purple. A nasty burp could send those in his vicinity to the burn unit. Allow us to introduce you to Spyro the Dragon. In his debut adventure, Spyro must free his fellow fire-breathers from their crystalline prisons that are located across six worlds. He&apos;ll have to run, jump, glide, walk, roll, and fly his way through each of the 35 levels. And when things get physical, he can use a number of attacks on enemies, including fireballs, charge attacks, and superflames.</desc>
+		<releasedate>19980910T000000</releasedate>
+		<developer>Insomniac Games</developer>
+		<publisher>Sony Computer Entertainment</publisher>
+		<genre>Action, Platform</genre>
+		<players>1</players>
+		<rating>0.85</rating>
+	</game>
+</gameList>
