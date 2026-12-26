@@ -1,0 +1,61 @@
+# Created by RomStacker. Edit freely — RomStacker never overwrites this file.
+collection: Game Boy Advance
+shortname: gba
+extensions: 7z, gba, zip
+# Launch line for RetroArch (Play Store) · mGBA core — NOT tested on a device yet. Remove the '# ' in front of
+# the lines below to try it, and please report whether it works.
+# launch: am start
+#   -n com.retroarch/.browser.retroactivity.RetroActivityFuture
+#   -e ROM "{file.path}"
+#   -e LIBRETRO /data/data/com.retroarch/cores/mgba_libretro_android.so
+#   -e CONFIGFILE /storage/emulated/0/Android/data/com.retroarch/files/retroarch.cfg
+#   -e IME com.android.inputmethod.latin/.LatinIME
+#   -e DATADIR /data/data/com.retroarch
+#   -e SDCARD /storage/emulated/0
+#   -e EXTERNAL /storage/emulated/0/Android/data/com.retroarch/files
+# Note: Install the 'Nintendo - Game Boy Advance (mGBA)' core first (RetroArch → Online Updater → Core Downloader). This is for RetroArch from the Play Store; the 64-bit build from retroarch.com uses 'com.retroarch.aarch64'.
+
+game: Mario & Luigi: Superstar Saga
+file: Mario & Luigi - Superstar Saga (USA).gba
+developer: AlphaDream
+publisher: Nintendo
+genre: Action, Platform, Role-Playing
+players: 4
+release: 2003-11-17
+rating: 88%
+description:
+  Mario & Luigi: Superstar Saga is a role-playing adventure in the tradition of Super Mario RPG and Paper Mario. Cackletta has stolen Princess Peach's voice and replaced it with explosive speech, sending Mario and Luigi, initially helped by Bowser, to the neighboring Beanbean Kingdom.
+  .
+  One player controls both brothers as they explore towns and hazardous areas, talk to characters and solve puzzles. Each brother has his own actions, and learned combination moves such as the High Jump and Spin Jump let them reach new places together. Their complementary abilities become central to navigating the kingdom.
+  .
+  Battles use menu commands, but well-timed button presses strengthen attacks and let the brothers evade or counter incoming blows. Jump and hammer attacks are joined by coordinated Bros. Attacks, while experience, equipment and items support their progress. Timing and coordination therefore matter alongside the usual RPG choices.
+  .
+  The cartridge also includes the separate Mario Bros. game. Through a Game Link Cable, up to four players can cooperate to clear enemies in Classic or compete in Battle, with compatible Super Mario Advance games able to join. This linked multiplayer is separate from the single-player RPG adventure.
+
+game: Metroid Fusion
+file: Metroid Fusion (USA).gba
+developer: Nintendo R&D1
+publisher: Nintendo
+genre: Action, Adventure, Platform
+players: 1
+release: 2002-11-01
+rating: 89%
+description:
+  Metroid Fusion is a single-player action adventure that sends bounty hunter Samus Aran to a research station orbiting SR388. During an earlier mission on the planet, she was nearly killed by an X parasite, a creature capable of copying its hosts. A vaccine made from the DNA of the last Metroid, the X parasites' natural predator, saves her life but leaves her suit and abilities radically changed. Now the station is overrun by the X, and a weakened Samus must investigate and stop their spread.
+  .
+  Players run, jump, climb and shoot through the station's connected rooms and six research sectors. A computer nicknamed Adam issues objectives through Navigation Rooms, giving the adventure a directed sequence of missions. Exploration still reveals hidden passages and upgrades, and new weapons and movement abilities open routes that were previously inaccessible. Samus recovers abilities by downloading data or absorbing powerful Core-X parasites after battles.
+  .
+  Defeated enemies release X parasites that Samus can absorb to replenish her resources before they regenerate or find another host. Alongside platforming challenges and boss fights, she must survive encounters with the SA-X, a dangerous imitation of her former, fully equipped self.
+
+game: Pokémon Emerald Version
+file: Pokémon - Emerald Version (USA, Europe).gba
+developer: Game Freak
+publisher: Nintendo
+genre: Adventure, Role-Playing
+players: 4
+release: 2004-09-16
+rating: 91%
+description:
+  Pokémon Emerald Version takes Trainers back to the land of Hoenn for an expanded adventure, this time against both Team Magma and Team Aqua! Pokémon Emerald also features an even more exciting storyline featuring the Legendary Rayquaza, and the chance to catch more Legendary Pokémon such as both Latios and Latias!
+  Around the region you'll notice exciting locales, especially the Battle Frontier. The Battle Frontier is basically an amusement park for Trainers, with a variety of challenges in a number of arenas headed by the always-intimidating Frontier Brains, some of the most formidable Trainers you've ever faced.
+
