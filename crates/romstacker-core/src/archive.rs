@@ -242,103 +242,6 @@ pub fn human(b: u64) -> String {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use zip::write::SimpleFileOptions;
-
-    fn make_zip(path: &Path, entries: &[(&str, &[u8])]) {
-        let mut z = zip::ZipWriter::new(File::create(path).unwrap());
-        for (name, data) in entries {
-            z.start_file(
-                *name,
-                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated),
-            )
-            .unwrap();
-            z.write_all(data).unwrap();
-        }
-        z.finish().unwrap();
-    }
-
-    #[test]
-    fn unpacks_next_to_zip_and_is_repeatable() {
-        let t = tempfile::tempdir().unwrap();
-        let zp = t.path().join("My Games.zip");
-        make_zip(
-            &zp,
-            &[
-                ("My Games/snes/Super Mario World (USA).sfc", b"rom"),
-                ("My Games/psx/readme.txt", b"hi"),
-            ],
-        );
-        let dir = unpack(&zp, &|_| {}).unwrap();
-        assert_eq!(dir, t.path().join("My Games"));
-        assert_eq!(
-            std::fs::read(dir.join("My Games/snes/Super Mario World (USA).sfc")).unwrap(),
-            b"rom"
-        );
-        assert!(zp.exists(), "original zip kept");
-        // Second time: nothing to do.
-        assert!(plan(&zp).unwrap().already_unpacked);
-        unpack(&zp, &|_| {}).unwrap();
-        // And the scanner finds the games.
-        let (roots, errs) = prepare_roots(&[zp], &|_| {});
-        assert!(errs.is_empty());
-        let lib = crate::scan::scan_roots(&roots);
-        assert_eq!(lib.game_count(), 1);
-    }
-
-    #[test]
-    fn refuses_zip_slip_and_keeps_existing_files() {
-        let t = tempfile::tempdir().unwrap();
-        let zp = t.path().join("evil.zip");
-        make_zip(
-            &zp,
-            &[
-                ("../escaped.txt", b"x"),
-                ("/abs.txt", b"x"),
-                ("ok/game.gba", b"x"),
-            ],
-        );
-        let dir = unpack(&zp, &|_| {}).unwrap();
-        assert!(!t.path().join("escaped.txt").exists());
-        assert!(!Path::new("/abs.txt").exists() || std::fs::read("/abs.txt").unwrap() != b"x");
-        assert!(dir.join("ok/game.gba").exists());
-
-        let zp2 = t.path().join("clash.zip");
-        std::fs::create_dir_all(t.path().join("clash")).unwrap();
-        std::fs::write(t.path().join("clash/a.sfc"), b"mine!").unwrap();
-        make_zip(&zp2, &[("a.sfc", b"theirs")]);
-        assert!(unpack(&zp2, &|_| {}).is_err());
-        assert_eq!(
-            std::fs::read(t.path().join("clash/a.sfc")).unwrap(),
-            b"mine!"
-        );
-    }
-
-    #[test]
-    fn refuses_zip_bombs() {
-        let t = tempfile::tempdir().unwrap();
-        let zp = t.path().join("bomb.zip");
-        // 64 MB of zeros compresses to ~64 KB: ratio ~1000+.
-        let zeros = vec![0u8; 64 * 1024 * 1024];
-        make_zip(&zp, &[("big.bin", &zeros)]);
-        let err = unpack(&zp, &|_| {}).unwrap_err().to_string();
-        assert!(err.contains("zip bomb"), "{err}");
-        assert!(!t.path().join("bomb/big.bin").exists());
-    }
-
-    #[test]
-    fn rejects_non_zip() {
-        let t = tempfile::tempdir().unwrap();
-        let zp = t.path().join("fake.zip");
-        std::fs::write(&zp, b"not a zip at all").unwrap();
-        let (roots, errs) = prepare_roots(&[zp], &|_| {});
-        assert!(roots.is_empty());
-        assert_eq!(errs.len(), 1);
-    }
-}
-
 /// One file inside a zipped disc game that will be unpacked into the library.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -521,5 +424,102 @@ pub fn unpack_entries(
             }
             Err(e)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zip::write::SimpleFileOptions;
+
+    fn make_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let mut z = zip::ZipWriter::new(File::create(path).unwrap());
+        for (name, data) in entries {
+            z.start_file(
+                *name,
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated),
+            )
+            .unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn unpacks_next_to_zip_and_is_repeatable() {
+        let t = tempfile::tempdir().unwrap();
+        let zp = t.path().join("My Games.zip");
+        make_zip(
+            &zp,
+            &[
+                ("My Games/snes/Super Mario World (USA).sfc", b"rom"),
+                ("My Games/psx/readme.txt", b"hi"),
+            ],
+        );
+        let dir = unpack(&zp, &|_| {}).unwrap();
+        assert_eq!(dir, t.path().join("My Games"));
+        assert_eq!(
+            std::fs::read(dir.join("My Games/snes/Super Mario World (USA).sfc")).unwrap(),
+            b"rom"
+        );
+        assert!(zp.exists(), "original zip kept");
+        // Second time: nothing to do.
+        assert!(plan(&zp).unwrap().already_unpacked);
+        unpack(&zp, &|_| {}).unwrap();
+        // And the scanner finds the games.
+        let (roots, errs) = prepare_roots(&[zp], &|_| {});
+        assert!(errs.is_empty());
+        let lib = crate::scan::scan_roots(&roots);
+        assert_eq!(lib.game_count(), 1);
+    }
+
+    #[test]
+    fn refuses_zip_slip_and_keeps_existing_files() {
+        let t = tempfile::tempdir().unwrap();
+        let zp = t.path().join("evil.zip");
+        make_zip(
+            &zp,
+            &[
+                ("../escaped.txt", b"x"),
+                ("/abs.txt", b"x"),
+                ("ok/game.gba", b"x"),
+            ],
+        );
+        let dir = unpack(&zp, &|_| {}).unwrap();
+        assert!(!t.path().join("escaped.txt").exists());
+        assert!(!Path::new("/abs.txt").exists() || std::fs::read("/abs.txt").unwrap() != b"x");
+        assert!(dir.join("ok/game.gba").exists());
+
+        let zp2 = t.path().join("clash.zip");
+        std::fs::create_dir_all(t.path().join("clash")).unwrap();
+        std::fs::write(t.path().join("clash/a.sfc"), b"mine!").unwrap();
+        make_zip(&zp2, &[("a.sfc", b"theirs")]);
+        assert!(unpack(&zp2, &|_| {}).is_err());
+        assert_eq!(
+            std::fs::read(t.path().join("clash/a.sfc")).unwrap(),
+            b"mine!"
+        );
+    }
+
+    #[test]
+    fn refuses_zip_bombs() {
+        let t = tempfile::tempdir().unwrap();
+        let zp = t.path().join("bomb.zip");
+        // 64 MB of zeros compresses to ~64 KB: ratio ~1000+.
+        let zeros = vec![0u8; 64 * 1024 * 1024];
+        make_zip(&zp, &[("big.bin", &zeros)]);
+        let err = unpack(&zp, &|_| {}).unwrap_err().to_string();
+        assert!(err.contains("zip bomb"), "{err}");
+        assert!(!t.path().join("bomb/big.bin").exists());
+    }
+
+    #[test]
+    fn rejects_non_zip() {
+        let t = tempfile::tempdir().unwrap();
+        let zp = t.path().join("fake.zip");
+        std::fs::write(&zp, b"not a zip at all").unwrap();
+        let (roots, errs) = prepare_roots(&[zp], &|_| {});
+        assert!(roots.is_empty());
+        assert_eq!(errs.len(), 1);
     }
 }
