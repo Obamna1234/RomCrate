@@ -278,7 +278,7 @@ fn check_zip(path: &Path) -> Vec<Finding> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| format!("entry {i}"));
         let lower = inner.to_lowercase();
-        if lower.ends_with(".bin.enc") || lower.ends_with(".pkg") {
+        if lower.ends_with(".bin.enc") {
             return vec![f(
                 Severity::Error,
                 path,

@@ -292,6 +292,15 @@ pub fn entries(zip: &Path) -> Option<Vec<ZipEntry>> {
     (total <= MAX_TOTAL_BYTES).then_some(out)
 }
 
+/// The first `max` bytes of one file in a zip, in memory.
+pub fn head_bytes(zip: &Path, entry: &ZipEntry, max: u64) -> Option<Vec<u8>> {
+    let mut ar = zip::ZipArchive::new(File::open(zip).ok()?).ok()?;
+    let e = ar.by_index(entry.index).ok()?;
+    let mut out = Vec::new();
+    e.take(max).read_to_end(&mut out).ok()?;
+    Some(out)
+}
+
 /// The first `max` bytes of one file in a zip, written to a temporary file
 /// with the same extension (so the usual disc checks can look at it).
 pub fn head_to_temp(zip: &Path, entry: &ZipEntry, max: u64) -> Option<tempfile::NamedTempFile> {
